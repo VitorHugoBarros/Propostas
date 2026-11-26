@@ -19,8 +19,8 @@
  },
  "18035": {
   "t": "Caminhada com Pinguins + Navegação – Verão – Ushuaia",
-  "pa": 2090,
-  "pc": 1254,
+  "pa": 2340.0,
+  "pc": 1404.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/caminhada-com-pinguins-navegacao-verao-ushuaia/"
  },
  "33038": {
@@ -37,14 +37,14 @@
  },
  "11971": {
   "t": "Expedição Off-road 4X4 – Inverno – Ushuaia",
-  "pa": 880.0,
-  "pc": 616.0,
+  "pa": 940.0,
+  "pc": 658.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/expedicao-off-road-4x4-inverno-ushuaia/"
  },
  "33005": {
   "t": "Expedição Off-road 4X4 – Verão – Ushuaia",
-  "pa": 950.0,
-  "pc": 665.0,
+  "pa": 940.0,
+  "pc": 658.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/expedicao-off-road-em-ushuaia-verao/"
  },
  "32973": {
@@ -223,8 +223,8 @@
  },
  "32959": {
   "t": "Trekking Laguna Esmeralda – Inverno – Ushuaia",
-  "pa": 745,
-  "pc": 447,
+  "pa": 850.0,
+  "pc": 510.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/trekking-laguna-esmeralda/"
  },
  "717201": {
@@ -295,20 +295,20 @@
  },
  "18134": {
   "t": "Chalten – Trekking Fitz Roy E Laguna De Los Tres",
-  "pa": 1736,
-  "pc": 0,
+  "pa": 1500.0,
+  "pc": 0.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/chalten-trekking-fitz-roy-e-laguna-de-los-tres/"
  },
  "13030": {
   "t": "Chaltén – Mirante dos Condores e Cascata Chorillo del Salto",
-  "pa": 750.0,
-  "pc": 600.0,
+  "pa": 800.0,
+  "pc": 640.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/el-chalten/"
  },
  "32940": {
   "t": "Darwin Experience, Kayaks e Aventura",
-  "pa": 1680,
-  "pc": 0,
+  "pa": 1750.0,
+  "pc": 0.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/darwinexperience/"
  },
  "716843": {
@@ -319,8 +319,8 @@
  },
  "717758": {
   "t": "Estancia Nibepo Aike – Dia de Campo e Cavalgada – Full Day",
-  "pa": 1355,
-  "pc": 0,
+  "pa": 1305.0,
+  "pc": 0.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/estancia-nibepo-aike-dia-de-campo-e-cavalgada-full-day/"
  },
  "32937": {
@@ -373,14 +373,14 @@
  },
  "32896": {
   "t": "Glaciar Perito Moreno Mini trekking em El Calafate",
-  "pa": 2375.0,
-  "pc": 1900.0,
+  "pa": 2500.0,
+  "pc": 2000.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/glaciar-perito-moreno-mini-trekking/"
  },
  "12800": {
   "t": "Glaciar Perito Moreno Passarelas – El Calafate",
-  "pa": 400.0,
-  "pc": 320.0,
+  "pa": 450.0,
+  "pc": 360.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/glaciar-perito-moreno-passarelas-el-calafate/"
  },
  "12745": {
@@ -409,8 +409,8 @@
  },
  "11332": {
   "t": "Moreno Spirit – El Calafate",
-  "pa": 360.0,
-  "pc": 288.0,
+  "pa": 400.0,
+  "pc": 320.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/morenospirit/"
  },
  "32723": {
@@ -493,8 +493,8 @@
  },
  "70764": {
   "t": "City Tour Portenho em Buenos Aires",
-  "pa": 295.0,
-  "pc": 147.5,
+  "pa": 155.0,
+  "pc": 77.5,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/city-tour-classico/"
  },
  "717687": {
@@ -511,7 +511,7 @@
  },
  "578868": {
   "t": "Passeio para Campanópolis – A Ilha Medieval",
-  "pa": 475.0,
+  "pa": 315.0,
   "pc": 0.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/passeio-de-meio-dia-campanopolis-regular-nao-inclui-pick-up-pelos-hoteis/"
  },
@@ -523,32 +523,32 @@
  },
  "578169": {
   "t": "Show de Tango Los Angelitos – Executivo (Jantar +Show)",
-  "pa": 1485.0,
-  "pc": 742.0,
+  "pa": 900.0,
+  "pc": 450.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/show-de-tango-cafe-los-angelitos-show-jantar-regular/"
  },
  "68205": {
   "t": "Show de Tango Madero Tango – Executivo (Jantar +Show)",
-  "pa": 560.0,
-  "pc": 280.04,
+  "pa": 360.0,
+  "pc": 180.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/show-de-tango-madero-tango-executiva-show-jantar/"
  },
  "578843": {
   "t": "Show de Tango Porteño – Executivo (Jantar + Show)",
-  "pa": 465.0,
-  "pc": 232.0,
+  "pa": 555.0,
+  "pc": 277.5,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/show-de-tango-porteno-show-drink-preferencial/"
  },
  "68218": {
   "t": "Show de Tango Sr. Tango – Executivo (Jantar + Show)",
-  "pa": 1000.0,
-  "pc": 673.0,
+  "pa": 610.0,
+  "pc": 350.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/show-de-tango-senor-tango-jantar-show-executivo/"
  },
  "578884": {
   "t": "Tour nos Estádios e Museu TOP",
-  "pa": 1100.0,
-  "pc": 935.0,
+  "pa": 555.0,
+  "pc": 0.0,
   "src": "https://www.brasileirosemushuaia.com.br/passeio/city-estadios-futebol/"
  },
  "578382": {
