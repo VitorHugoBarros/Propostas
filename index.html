@@ -1675,6 +1675,11 @@ async function photo(file,ar){const key=file+"|"+ar;if(imgCache.has(key))return 
   try{const im=await loadImage(u);const iw=im.naturalWidth,ih=im.naturalHeight;let sw=iw,sh=iw/ar;if(sh>ih){sh=ih;sw=ih*ar}
     const c=document.createElement("canvas");c.width=Math.min(1400,Math.round(sw));c.height=Math.round(c.width/ar);c.getContext("2d").drawImage(im,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,c.width,c.height);
     const d=c.toDataURL("image/jpeg",0.86);imgCache.set(key,d);return d}catch(e){return null}}
+async function photoFit(file,ar,top=1){const key="fit|"+file+"|"+ar+"|"+top;if(imgCache.has(key))return imgCache.get(key);const u=imgUrl(file);if(!u)return null;
+  try{const im=await loadImage(u);const iw=im.naturalWidth,ih=im.naturalHeight;const c=document.createElement("canvas");c.width=1400;c.height=Math.round(1400/ar);const g=c.getContext("2d");
+    let sw=iw,sh=iw/ar;if(sh>ih){sh=ih;sw=ih*ar}g.filter="blur(22px) brightness(0.6)";g.drawImage(im,(iw-sw)/2,(ih-sh)/2,sw,sh,-40,-40,c.width+80,c.height+80);g.filter="none";
+    const bh=c.height*top,k=Math.min(c.width/iw,bh/ih),dw=iw*k,dh=ih*k;g.drawImage(im,(c.width-dw)/2,(bh-dh)/2,dw,dh);
+    const d=c.toDataURL("image/jpeg",0.86);imgCache.set(key,d);return d}catch(e){return photo(file,ar)}}
 const clean=s=>String(s||"").replace(/\t/g," ").replace(/[​­]/g,"").replace(/[“”]/g,'"').replace(/[‘’]/g,"'").trim();
 function resumo(txt){const ps=clean(txt).split("\n").filter(Boolean);let out=[],n=0;for(const p of ps){if(n>650&&out.length)break;out.push(p);n+=p.length}return out.join("\n")}
 const lines=s=>clean(s).split("\n").map(x=>x.replace(/^[-•·*]\s*/,"").trim()).filter(Boolean);
@@ -1932,7 +1937,7 @@ async function buildPdf(onProgress){
     fs.forEach(([kk,v],n)=>{const col=n%cols;if(col===0&&n>0){y+=rowH+3;rowH=0}
       eyebrow(kk,M+col*cw,y+2,C.muted);font("Pop","normal",9,C.ink);const ls=doc.splitTextToSize(clean(v),cw-6).slice(0,6);doc.text(ls,M+col*cw,y+7);rowH=Math.max(rowH,6+ls.length*4.2)});
     y+=rowH+2;doc.line(M,y,W-M,y);y+=6};
-  const descWithPhoto=async(desc,file)=>{const sec=file?await photo(file,1.45):null;
+  const descWithPhoto=async(desc,file,fit)=>{const sec=file?(fit?await photoFit(file,1.45):await photo(file,1.45)):null;
     if(sec&&y+48<BOTTOM){const sw=62,sh=sw/1.45;doc.addImage(sec,"JPEG",W-M-sw,y,sw,sh,undefined,"FAST");
       const startPage=doc.getNumberOfPages();const yEnd=y+sh+4;const L=pt(9.6)*1.5;
       for(const p of desc.split("\n").filter(Boolean)){const narrow=doc.getNumberOfPages()===startPage&&y<yEnd;font("Pop","light",9.6,C.ink);const ls=doc.splitTextToSize(p,narrow?W-2*M-sw-6:W-2*M);
@@ -1943,7 +1948,7 @@ async function buildPdf(onProgress){
   const hotelPage=async k=>{hotelNo++;
     const h=S.hoteis[k],H=HB[h.hid],ht=HT[k],n=nightsOf(h),nq=Math.max(1,num(h.nq));
     curDest=H.d;doc.addPage();decorate();y=0;
-    const hH=86;const hf=H.img[0]||(DEST_IMG[H.d]&&ASSETS[DEST_IMG[H.d]]?DEST_IMG[H.d]:null);const top=hf?await photo(hf,W/hH):null;
+    const hH=86;const hf=H.img[0]||(DEST_IMG[H.d]&&ASSETS[DEST_IMG[H.d]]?DEST_IMG[H.d]:null);const top=hf?(H.img[0]?await photoFit(hf,W/hH,0.84):await photo(hf,W/hH)):null;
     if(top){doc.addImage(top,"JPEG",0,0,W,hH,undefined,"FAST");cut(hH,16,curDest);y=hH+6}
     else{doc.setFillColor(...C.deep);doc.rect(0,0,W,52,"F");ridge(RIDGE_BACK,52,30,C.accent,0.5);font("Disp","normal",30,C.paper);doc.text(H.d,M,24);cut(52,14,curDest);y=60}
     eyebrow(Lb.hosp+" · "+H.d,M,y);
@@ -1952,7 +1957,7 @@ async function buildPdf(onProgress){
     const sw=H.cat?stars(H.cat,M,y+1.2):0;font("Pop","light",8.8,C.muted);const ll=doc.splitTextToSize(clean(ht.loc),W-2*M-sw-4);doc.text(ll,M+sw+(sw?3:0),y+2.4);y+=4+ll.length*3.9+3;
     factGrid([[Lb.checkin,(h.ci?dfmt(h.ci)+"\n":"")+Lb.aPartir(H.ci)],[Lb.checkout,(h.co?dfmt(h.co)+"\n":"")+Lb.ate(H.co)],[Lb.noitesL,n?Lb.noites(n):Lb.aDefinir],
       [Lb.quarto,(nq>1?nq+" × ":"")+ht.room],[Lb.regime,ht.reg],[Lb.hospedes,pax(num(h.a),num(h.c))]]);
-    await descWithPhoto(clean(ht.desc),H.img[1]);
+    await descWithPhoto(clean(ht.desc),H.img[1],true);
     y+=2;
     if(ht.serv&&ht.serv.length){ensure(20);y+=2;eyebrow(Lb.servH,M,y+3,C.accent);y+=7;
       const cw=(W-2*M-8)/2,half=Math.ceil(ht.serv.length/2),L=pt(9.2)*1.6;
