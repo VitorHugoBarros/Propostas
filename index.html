@@ -75,6 +75,7 @@ nav.tabs .cnt{font-size:11.5px;background:var(--surface-2);border:1px solid var(
 #lbDlg .lb-x{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit}
 .thumb{width:240px;height:170px;border-radius:10px;object-fit:cover;background:var(--accent-soft);display:block}
 .thumb.fly{height:auto;aspect-ratio:4/5;object-position:top}
+.thumb.fit{object-fit:contain;background:#1f2a36;height:200px}
 .thumb.none{display:grid;place-items:center;font-family:var(--display);color:var(--accent);font-size:42px}
 .tour h3{font-family:var(--body);font-weight:600;font-size:15.5px;line-height:1.3}
 .meta{color:var(--muted);font-size:12.5px;margin-top:2px}
@@ -901,8 +902,8 @@ const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase(
 const starsTxt=n=>"★".repeat(n||0);
 const cut=(v,n)=>{v=String(v||"").replace(/\s+/g," ").trim();return v.length>n?v.slice(0,n-1).replace(/[\s,;–-]+$/,"")+"…":v};
 const PER_TXT={M:"Manhã",T:"Tarde",N:"Noite",MT:"Manhã ou tarde",L:"Manhã ou tarde (longo)",D:"Dia (manhã e tarde)",TN:"Tarde e noite",F:"Dia inteiro"};
-function catCard({imgs,fb,title,titleExtra,facts,price,btn,fly}){const u=imgs.map(imgUrl).filter(Boolean);
-  const ph=u.length?`<button class="ph" type="button" data-lb="${esc(JSON.stringify(u))}" data-lbt="${esc(title)}" aria-label="Ver fotos de ${esc(title)}"><img class="thumb${fly?" fly":""}" loading="lazy" src="${u[0]}" alt="">${u.length>1?`<span class="nimg">${u.length} fotos</span>`:""}</button>`:`<div class="thumb none" aria-hidden="true">${esc(fb)}</div>`;
+function catCard({imgs,fb,title,titleExtra,facts,price,btn,fly,fit}){const u=imgs.map(imgUrl).filter(Boolean);
+  const ph=u.length?`<button class="ph" type="button" data-lb="${esc(JSON.stringify(u))}" data-lbt="${esc(title)}" aria-label="Ver fotos de ${esc(title)}"><img class="thumb${fly?" fly":""}${fit?" fit":""}" loading="lazy" src="${u[0]}" alt="">${u.length>1?`<span class="nimg">${u.length} fotos</span>`:""}</button>`:`<div class="thumb none" aria-hidden="true">${esc(fb)}</div>`;
   const f=facts.filter(x=>x&&x[1]);
   return `<div class="tour">${ph}<div style="min-width:0"><h3>${esc(title)}${titleExtra||""}</h3>
     ${f.length?`<dl class="facts">${f.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`:""}
@@ -915,7 +916,7 @@ function renderHotelCatalog(){
   for(const h of list){
     if(h.d!==last){html+=`<div class="dest-h">${esc(h.d)}</div>`;last=h.d}
     const u=imgUrl(h.img[0]);const on=inProp.has(h.id);
-    html+=catCard({imgs:h.img,fb:h.n[0],title:h.n,titleExtra:` <span class="stars" aria-label="${h.cat} estrelas">${starsTxt(h.cat)}</span>`,
+    html+=catCard({fit:true,imgs:h.img,fb:h.n[0],title:h.n,titleExtra:` <span class="stars" aria-label="${h.cat} estrelas">${starsTxt(h.cat)}</span>`,
       facts:[["Localização",cut(h.loc,110)],["Regime",REGIME[h.reg]?REGIME[h.reg][0]:""],["Horários",`check-in ${h.ci} · check-out ${h.co}`],["Quartos",cut(h.q.map(r=>r[0]).join(" · "),120)],["Destaques",cut((h.serv||[]).slice(0,4).join(" · "),110)]],
       price:`<span class="meta">Valor: pedir à área de hotéis</span>`,btn:`<button class="btn ${on?"added":""}" type="button" data-addh="${esc(h.id)}">${on?"Adicionado":"Adicionar"}</button>`});
   }
