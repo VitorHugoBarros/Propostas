@@ -281,7 +281,7 @@
     if (P.items.some(isPeso) && !(cot() > 0)) { out.block.push({ t: "Tem comprovante em pesos: informe a cotação (pesos por R$ 1)." }) }
     for (const it of P.items) if (it.status === "ok") {
       if (P.aereo === "sim") { const ae = parseNum(it.aereo); if (it.aereo === "" || !isFinite(ae)) out.block.push({ t: `Informe o aéreo do comprovante ${idx(it)} (${it.pagador || "?"} – R$ ${isFinite(valorReais(it)) ? brl(valorReais(it)) : "?"}). Sem aéreo, coloque 0.` }); else if (ae > valorReais(it) + 0.001) out.block.push({ t: `O aéreo do comprovante ${idx(it)} é maior que o valor dele. Confira.` }) }
-      if (foraDoMes(it) && !it.aut) { const d = it.dataLida || it.data; out.block.push({ x: true, html: `⛔ O comprovante ${idx(it)} é de ${esc(d)}, fora do mês atual. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="6" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` }) }
+      if (foraDoMes(it) && !it.aut) { const d = it.dataLida || it.data; out.block.push({ x: true, html: `⛔ O comprovante ${idx(it)} é de ${esc(d)}, fora do mês atual. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` }) }
       else if (it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento");
       if (falta.length) out.warn.push({ t: `⚠️ Não consegui ler ${falta.join(", ")} no comprovante ${idx(it)}. Preencha no cartão antes de postar.` });
@@ -325,7 +325,7 @@
       try {
         const ex = await ref.get(); if (ex.exists && !(ex.data().usado) && ex.data().validoAte > Date.now()) continue;
         await ref.set({ criadoPor: uid(), criadoNome: perfil().nome || "", criadoEm: new Date().toISOString(), validoAte: Date.now() + VALIDADE_H * 3600e3, usado: false });
-        $("#ptAutCod").textContent = cod.replace(/(\d{3})(\d{3})/, "$1 $2"); $("#ptAutCod").hidden = false;
+        $("#ptAutCod").textContent = cod; $("#ptAutCod").hidden = false;
         st.textContent = `Mande este código para o vendedor. Vale para 1 comprovante, por ${VALIDADE_H} horas.`;
         try { if (gerarCodigo.off) gerarCodigo.off(); gerarCodigo.off = ref.onSnapshot(d => { const v = d.data(); if (v && v.usado) st.textContent = `✓ Usado por ${v.usadoNome || "?"} — reserva ${v.reserva || "?"}, ${v.valor || "?"}, comprovante de ${v.dataComp || "?"}.` }) } catch (e) {}
         return;
