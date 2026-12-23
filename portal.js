@@ -182,7 +182,8 @@
           <label id="ptCotL" hidden>Cotação do peso (pesos por R$ 1)<input id="ptCot" inputmode="decimal" placeholder="ex.: 260"></label></div>
           <div class="pt-drop" id="ptDrop" tabindex="0" role="button" aria-label="Adicionar comprovantes"><b>＋ Adicionar comprovantes</b><br><span class="pt-mini">Clique, arraste as imagens ou PDFs aqui, ou cole (Ctrl+V). Um comprovante por imagem, na ordem das partes.</span></div>
           <input type="file" id="ptFile" accept="image/*,application/pdf" multiple hidden>
-          <div class="pt-acts"><button class="btn sm ghost" type="button" id="ptClear">Nova venda (limpar)</button></div>
+          <div class="pt-acts"><button class="btn sm" type="button" id="ptUpd">↻ Atualizar legendas</button><button class="btn sm ghost" type="button" id="ptClear">Nova venda (limpar)</button></div>
+          <p class="pt-mini" style="margin:0">Mudou algum dado acima? As legendas já se atualizam sozinhas, sem precisar mandar os comprovantes de novo. O botão ↻ força a atualização.</p>
         </div></section>
       <section class="pane"><div class="pane-h"><h2>Legendas</h2><span class="count" id="ptCount"></span></div>
         <div class="sec"><div id="ptTop"></div><div id="ptList"><p class="hint">Os comprovantes que você adicionar aparecem aqui, com a legenda pronta para copiar.</p></div></div></section>
@@ -202,6 +203,7 @@
     drop.addEventListener("drop", e => addFiles([...(e.dataTransfer.files || [])]));
     document.addEventListener("paste", e => { if ($('[data-view="portal"]').hidden) return; const fs = [...(e.clipboardData && e.clipboardData.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs) } });
     $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(s => $(s).value = ""); Object.assign(P, { reserva: "", agencia: "", num: "", cot: "", aereo: "nao" }); $("#ptAer").value = "nao"; render() });
+    $("#ptUpd").addEventListener("click", e => { ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(sel => { const el = $(sel); const k = { "#ptRes": "reserva", "#ptAg": "agencia", "#ptNum": "num", "#ptCot": "cot" }[sel]; P[k] = el.value }); P.aereo = $("#ptAer").value; LS.set("vend", $("#ptVend").value); LS.set("equipe", $("#ptEq").value); render(); const b = e.currentTarget, o = b.textContent; b.textContent = "Legendas atualizadas ✓"; setTimeout(() => b.textContent = o, 1500) });
     $("#ptList").addEventListener("input", onCardInput);
     $("#ptList").addEventListener("click", onCardClick);
     $("#ptTop").addEventListener("change", e => { const c = e.target.closest("[data-ok]"); if (!c) return; const [k, id] = c.dataset.ok.split(":"); P.items.filter(i => String(i.id) === id || k === "dup").forEach(i => { if (k === "conta" && String(i.id) === id) i.contaOk = c.checked; if (k === "dup" && i.dupKey === id) i.dupOk = c.checked }); render() });
