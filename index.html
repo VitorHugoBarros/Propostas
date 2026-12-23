@@ -384,7 +384,7 @@ async function check(u){
   const master=ADMINS.includes((u.email||"").toLowerCase());let admin=master;
   let p=null;try{const s=await fs.doc("usuarios/"+u.uid).get();p=s.exists?s.data():null}catch(e){}
   if(!p&&u.email){try{const em=u.email.toLowerCase(),cv=await fs.doc("convites/"+em).get();
-    if(cv.exists){const c=cv.data();p={nome:c.nome||em,email:em,whats:c.whats||"",tipo:c.tipo||"agencias",papel:c.papel||"vendedor",admin:!!c.admin,sup:c.sup||"",
+    if(cv.exists){const c=cv.data();p={nome:c.nome||em,email:em,whats:c.whats||"",tipo:c.tipo||"agencias",papel:c.papel||"vendedor",admin:!!c.admin,sup:c.sup||"",acesso:c.acesso||"ambos",
       ativo:true,criadoEm:c.criadoEm||new Date().toISOString(),liberadoEm:new Date().toISOString(),criadoPor:c.criadoPor||""};
       await fs.doc("usuarios/"+u.uid).set(p);try{await fs.doc("convites/"+em).delete()}catch(e){}}}catch(e){p=null}}
   if(admin){try{if(!p){p={nome:"Vitor Barros",email:u.email,tipo:"agencias",ativo:false,admin:false,criadoEm:new Date().toISOString()};await fs.doc("usuarios/"+u.uid).set(p)}
@@ -407,10 +407,15 @@ async function check(u){
 let eqUnsub=null;function watchEquipe(uid){if(eqUnsub)return;eqUnsub=fs.collection("usuarios").onSnapshot(s=>{window.BRUSH.equipe=s.docs.filter(d=>(d.data()||{}).sup===uid).map(d=>d.id);if(window.__onEquipe)window.__onEquipe()},()=>{})}
 /* abas por perfil: Tarifas só admin; Agências só setor agências (ou admin) */
 function applyTabs(){const pf=window.BRUSH.perfil||{};const ad=!!pf.admin;
-  const hide={tarifas:!ad,agencias:!ad&&pf.tipo!=="agencias"};
+  /* acesso: "ambos" (padrão), "orcamentos" (sem o Portal) ou "portal" (só o Portal do vendedor) */
+  const ac=ad?"ambos":(pf.acesso||"ambos"),soP=ac==="portal",semP=ac==="orcamentos";
+  const hide={proposta:soP,historico:soP,tarifas:!ad||soP,agencias:soP||(!ad&&pf.tipo!=="agencias"),portal:semP};
   for(const k in hide){const b=document.querySelector('nav.tabs [data-tab="'+k+'"]');if(!b)continue;b.hidden=hide[k];
-    if(hide[k]&&b.getAttribute("aria-selected")==="true"){const p=document.querySelector('nav.tabs [data-tab="proposta"]');if(p)p.click()}}
-  document.body.classList.toggle("naoAdmin",!ad)}
+    if(hide[k]&&b.getAttribute("aria-selected")==="true"){const p=document.querySelector('nav.tabs [data-tab]:not([hidden])');if(p)p.click()}}
+  if(soP){const p=document.querySelector('nav.tabs [data-tab="portal"]');if(p&&p.getAttribute("aria-selected")!=="true")p.click()}
+  const top=document.querySelector("header.top");if(top){if(!top.dataset.orig)top.dataset.orig=top.innerHTML;
+    if(soP)top.innerHTML='<div><span class="badge">Brasileiros em Ushuaia</span><h1>Portal do vendedor</h1><p>Ferramentas do dia a dia para lançar suas vendas mais rápido.</p></div>';else top.innerHTML=top.dataset.orig}
+  document.body.classList.toggle("soPortal",soP);document.body.classList.toggle("naoAdmin",!ad)}
 
 /* ---- meu perfil ---- */
 function openPerfil(u,primeira){let d=q$("#perfilDlg");if(!d){d=document.createElement("dialog");d.id="perfilDlg";d.className="confirm";
@@ -438,13 +443,14 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
   const b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.dataset.tab="equipe";b.setAttribute("aria-selected","false");b.innerHTML='Equipe<span class="cnt" id="cntEq">0</span>';nav.appendChild(b);
   const v=document.createElement("div");v.dataset.view="equipe";v.hidden=true;
   v.innerHTML=`<section class="pane"><div class="pane-h"><h2>Equipe</h2><span class="count" id="eqInfo"></span></div>
-    <div class="sec"><p class="hint">Quem se cadastra aparece aqui como <b>aguardando</b>. Libere o acesso, confira se a pessoa é de <b>Agências</b> ou do <b>Físico</b> e escolha o tipo de acesso: <b>Vendedor</b> vê só as próprias propostas; <b>Supervisor</b> vê as suas e as de quem estiver ligado a ele; <b>Admin</b> vê tudo e cuida de Tarifas e Equipe. <b>Inativo</b> tira o acesso mas guarda o cadastro; <b>Excluir</b> remove a pessoa da equipe (as propostas que ela fez continuam no histórico).</p>
+    <div class="sec"><p class="hint">Quem se cadastra aparece aqui como <b>aguardando</b>. Libere o acesso, confira se a pessoa é de <b>Agências</b> ou do <b>Físico</b> e escolha o tipo de acesso: <b>Vendedor</b> vê só as próprias propostas; <b>Supervisor</b> vê as suas e as de quem estiver ligado a ele; <b>Admin</b> vê tudo e cuida de Tarifas e Equipe. Em <b>Pode usar</b>, escolha se a pessoa usa os orçamentos, o <b>Portal do vendedor</b> ou os dois. <b>Inativo</b> tira o acesso mas guarda o cadastro; <b>Excluir</b> remove a pessoa da equipe (as propostas que ela fez continuam no histórico).</p>
     <details class="eqNovo" id="eqNovo"><summary class="btn sm">＋ Criar acesso</summary>
       <div class="eqForm">
         <label>Nome<input id="nvNome" autocomplete="off"></label>
         <label>E-mail<input id="nvEmail" type="email" autocomplete="off"></label>
         <label>WhatsApp<input id="nvWhats" type="tel" autocomplete="off" placeholder="(11) 99999-9999"></label>
         <label>Setor<select id="nvTipo"><option value="agencias">Agências</option><option value="fisico">Físico</option></select></label>
+        <label>Pode usar<select id="nvAcesso"><option value="ambos">Orçamentos e Portal do vendedor</option><option value="orcamentos">Só orçamentos</option><option value="portal">Só Portal do vendedor</option></select></label>
         <label>Tipo de acesso<select id="nvPapel"><option value="vendedor">Vendedor</option><option value="supervisor">Supervisor</option><option value="admin">Admin</option></select></label>
         <label id="nvSupRow">Supervisor<select id="nvSup"><option value="">— nenhum —</option></select></label>
         <label>Senha provisória<input id="nvPass" autocomplete="off" minlength="6"></label>
@@ -452,7 +458,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
       </div>
       <p class="hint">O acesso já fica liberado. Mande o e-mail e a <b>senha provisória</b> para a pessoa pelo WhatsApp (o sistema monta a mensagem). Ela também recebe um e-mail com link para criar a senha, mas e-mails da empresa às vezes ficam presos no filtro. Depois de entrar, ela troca a senha em <b>Meu perfil</b>.</p>
       <p class="status" id="nvSt"></p><div id="nvMsg" hidden></div></details>
-    <div class="tbl-wrap"><table class="t eq-t"><thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th><th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead><tbody id="eqBody"></tbody></table></div>
+    <div class="tbl-wrap"><table class="t eq-t"><thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th><th>Pode usar</th><th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead><tbody id="eqBody"></tbody></table></div>
     <div id="cvBox" hidden style="margin-top:18px"><h3>Convite enviado · aguardando o primeiro acesso</h3>
       <p class="hint">Essas pessoas já receberam o link para criar a senha. Assim que entrarem pela primeira vez, passam para a lista acima com o acesso liberado.</p>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Nome</th><th>E-mail</th><th>Setor</th><th>Tipo de acesso</th><th>Supervisor</th><th>Enviado em</th><th></th></tr></thead><tbody id="cvBody"></tbody></table></div>
@@ -468,6 +474,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
     const nvSup=q$("#nvSup"),keep=nvSup.value;nvSup.innerHTML='<option value="">— nenhum —</option>'+sups.map(x=>`<option value="${e(x.id)}">${e(x.nome)}</option>`).join("");nvSup.value=keep;
     q$("#eqBody").innerHTML=rows.map(r=>`<tr data-u="${e(r.id)}"><td>${e(r.nome)}${isM(r)?' <span class="meta">(master)</span>':""}</td><td>${e(r.email)}</td><td>${e(r.whats||"—")}</td>
       <td><select data-f="tipo"><option value="agencias"${r.tipo==="agencias"?" selected":""}>Agências</option><option value="fisico"${r.tipo==="fisico"?" selected":""}>Físico</option></select></td>
+      <td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<select data-f="acesso">${[["ambos","Orçamentos e Portal"],["orcamentos","Só orçamentos"],["portal","Só Portal do vendedor"]].map(([v,t])=>`<option value="${v}"${(r.acesso||"ambos")===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
       <td>${isM(r)?"Master":`<select data-f="papel">${[["vendedor","Vendedor"],["supervisor","Supervisor"],["admin","Admin"]].map(([v,t])=>`<option value="${v}"${pap(r)===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
       <td>${pap(r)==="vendedor"?`<select data-f="sup"><option value="">— nenhum —</option>${sups.map(x=>`<option value="${e(x.id)}"${r.sup===x.id?" selected":""}>${e(x.nome)}</option>`).join("")}</select>`:'<span class="meta">—</span>'}</td>
       <td><select data-f="ativo"><option value="1"${r.ativo?" selected":""}>Liberado</option><option value="0"${!r.ativo?" selected":""}>${!r.ativo&&!r.liberadoEm?"Aguardando":"Inativo"}</option></select></td><td>${e((r.criadoEm||"").slice(0,10).split("-").reverse().join("/"))}</td>
@@ -500,7 +507,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
   if(!q$("#nvPass").value)q$("#nvPass").value=genPass();
   q$("#nvGo").onclick=async()=>{const st=t=>{q$("#nvSt").textContent=t};q$("#nvMsg").hidden=true;const pass=q$("#nvPass").value.trim();
     const nome=q$("#nvNome").value.trim(),email=q$("#nvEmail").value.trim().toLowerCase(),whats=q$("#nvWhats").value.trim(),
-      tipo=q$("#nvTipo").value,papel=q$("#nvPapel").value,sup=papel==="vendedor"?q$("#nvSup").value:"";
+      tipo=q$("#nvTipo").value,papel=q$("#nvPapel").value,acesso=q$("#nvAcesso").value,sup=papel==="vendedor"?q$("#nvSup").value:"";
     if(!nome||!/^\S+@\S+\.\S+$/.test(email)){st("Preencha o nome e um e-mail válido.");return}
     if(pass.length<6){st("A senha provisória precisa ter pelo menos 6 caracteres.");return}
     if(EQROWS.some(r=>(r.email||"").toLowerCase()===email)){st("Essa pessoa já está na lista abaixo. É só ajustar o acesso dela por lá.");return}
@@ -513,13 +520,13 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
       await sec.firestore().doc("usuarios/"+uid).set({nome,email,whats,tipo,ativo:false,admin:false,criadoEm:new Date().toISOString()});
       try{await sa.sendPasswordResetEmail(email)}catch(e){}
       await sa.signOut();
-      await fs.doc("usuarios/"+uid).update({ativo:true,liberadoEm:new Date().toISOString(),papel,admin:papel==="admin",sup,criadoPor:auth.currentUser.uid});
+      await fs.doc("usuarios/"+uid).update({ativo:true,liberadoEm:new Date().toISOString(),papel,admin:papel==="admin",sup,acesso,criadoPor:auth.currentUser.uid});
       ["#nvNome","#nvEmail","#nvWhats"].forEach(x=>q$(x).value="");q$("#nvPass").value=genPass();
       st(`Acesso criado para ${nome}.`);showMsg(nome,email,pass,whats)}
     catch(e){try{await sa.signOut()}catch(_){}
       if(e&&e.code==="auth/email-already-in-use"){
         // e-mail já usado antes (ex.: pessoa excluída): deixa um convite e manda o link de senha; ao entrar, o cadastro é criado com estes dados
-        try{await fs.doc("convites/"+email).set({nome,email,whats,tipo,papel,admin:papel==="admin",sup,criadoEm:new Date().toISOString(),criadoPor:auth.currentUser.uid});
+        try{await fs.doc("convites/"+email).set({nome,email,whats,tipo,papel,admin:papel==="admin",sup,acesso,criadoEm:new Date().toISOString(),criadoPor:auth.currentUser.uid});
           try{await sa.sendPasswordResetEmail(email)}catch(_){}
           ["#nvNome","#nvEmail","#nvWhats"].forEach(x=>q$(x).value="");
           st(`Esse e-mail já tinha um login (de um cadastro anterior), então a senha provisória não vale para ele. Enviamos para ${email} o link para criar a senha; quando ${nome} entrar, aparece aqui na lista. Se o e-mail não chegar: no console do Firebase, em Authentication → Usuários, exclua o login desse e-mail, cancele o convite abaixo e crie o acesso de novo (aí vale a senha provisória).`)}
@@ -553,7 +560,9 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
     <button role="tab" type="button" data-tab="historico" aria-selected="false">Histórico<span class="cnt" id="cntHist">0</span></button>
     <button role="tab" type="button" data-tab="agencias" aria-selected="false">Agências<span class="cnt" id="cntAg">0</span></button>
     <button role="tab" type="button" data-tab="tarifas" aria-selected="false">Tarifas</button>
+    <button role="tab" type="button" data-tab="portal" aria-selected="false">Portal do vendedor</button>
   </nav>
+  <div data-view="portal" hidden></div>
 
   <!-- ============ PROPOSTA ============ -->
   <div data-view="proposta">
@@ -849,7 +858,7 @@ let filt={q:"",dest:"Todos",season:"Todas",kind:"tour"};
 const save=()=>store.set(LS_DRAFT,S);
 
 /* ---------- live data (shared) ---------- */
-const LIVE={db:null,user:null,me:null,agencias:[],props:[],tarifas:{},monitor:null,names:{}};
+const LIVE={db:null,user:null,me:null,agencias:[],props:[],tarifas:{},monitor:null,names:{}};window.__LIVE=LIVE;
 async function initLive(){
   if(isFisico()&&!S.ag.id&&!S.ag.nome&&!S.num){useBrush(S);save();bindValues();renderItems();renderTotal()}
   if(!window.claude||!window.claude.use)return dbOff();
@@ -2214,5 +2223,6 @@ window.__startLive=initLive;
 })();
 </script>
 
+<script src="portal.js?v=1"></script>
 </body>
 </html>
