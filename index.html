@@ -443,7 +443,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
   const b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.dataset.tab="equipe";b.setAttribute("aria-selected","false");b.innerHTML='Equipe<span class="cnt" id="cntEq">0</span>';nav.appendChild(b);
   const v=document.createElement("div");v.dataset.view="equipe";v.hidden=true;
   v.innerHTML=`<section class="pane"><div class="pane-h"><h2>Equipe</h2><span class="count" id="eqInfo"></span></div>
-    <div class="sec"><p class="hint">Quem se cadastra aparece aqui como <b>aguardando</b>. Libere o acesso, confira se a pessoa é de <b>Agências</b> ou do <b>Físico</b> e escolha o tipo de acesso: <b>Vendedor</b> vê só as próprias propostas; <b>Supervisor</b> vê as suas e as de quem estiver ligado a ele; <b>Admin</b> vê tudo e cuida de Tarifas e Equipe. Em <b>Pode usar</b>, escolha se a pessoa usa os orçamentos, o <b>Portal do vendedor</b> ou os dois. <b>Inativo</b> tira o acesso mas guarda o cadastro; <b>Excluir</b> remove a pessoa da equipe (as propostas que ela fez continuam no histórico).</p>
+    <div class="sec"><p class="hint">Quem se cadastra aparece aqui como <b>aguardando</b>. Libere o acesso, confira se a pessoa é de <b>Agências</b> ou do <b>Físico</b> e escolha o tipo de acesso: <b>Vendedor</b> vê só as próprias propostas; <b>Supervisor</b> vê as suas e as de quem estiver ligado a ele; <b>Admin</b> vê tudo e cuida de Tarifas e Equipe. Em <b>Pode usar</b>, escolha se a pessoa usa os orçamentos, o <b>Portal do vendedor</b> ou os dois. Em <b>Autoriza mês anterior</b>, marque quem pode gerar o código que libera comprovante de outro mês no Portal (admins já podem). <b>Inativo</b> tira o acesso mas guarda o cadastro; <b>Excluir</b> remove a pessoa da equipe (as propostas que ela fez continuam no histórico).</p>
     <details class="eqNovo" id="eqNovo"><summary class="btn sm">＋ Criar acesso</summary>
       <div class="eqForm">
         <label>Nome<input id="nvNome" autocomplete="off"></label>
@@ -458,7 +458,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
       </div>
       <p class="hint">O acesso já fica liberado. Mande o e-mail e a <b>senha provisória</b> para a pessoa pelo WhatsApp (o sistema monta a mensagem). Ela também recebe um e-mail com link para criar a senha, mas e-mails da empresa às vezes ficam presos no filtro. Depois de entrar, ela troca a senha em <b>Meu perfil</b>.</p>
       <p class="status" id="nvSt"></p><div id="nvMsg" hidden></div></details>
-    <div class="tbl-wrap"><table class="t eq-t"><thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th><th>Pode usar</th><th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead><tbody id="eqBody"></tbody></table></div>
+    <div class="tbl-wrap"><table class="t eq-t"><thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th><th>Pode usar</th><th>Autoriza mês anterior</th><th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead><tbody id="eqBody"></tbody></table></div>
     <div id="cvBox" hidden style="margin-top:18px"><h3>Convite enviado · aguardando o primeiro acesso</h3>
       <p class="hint">Essas pessoas já receberam o link para criar a senha. Assim que entrarem pela primeira vez, passam para a lista acima com o acesso liberado.</p>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Nome</th><th>E-mail</th><th>Setor</th><th>Tipo de acesso</th><th>Supervisor</th><th>Enviado em</th><th></th></tr></thead><tbody id="cvBody"></tbody></table></div>
@@ -475,12 +475,13 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
     q$("#eqBody").innerHTML=rows.map(r=>`<tr data-u="${e(r.id)}"><td>${e(r.nome)}${isM(r)?' <span class="meta">(master)</span>':""}</td><td>${e(r.email)}</td><td>${e(r.whats||"—")}</td>
       <td><select data-f="tipo"><option value="agencias"${r.tipo==="agencias"?" selected":""}>Agências</option><option value="fisico"${r.tipo==="fisico"?" selected":""}>Físico</option></select></td>
       <td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<select data-f="acesso">${[["ambos","Orçamentos e Portal"],["orcamentos","Só orçamentos"],["portal","Só Portal do vendedor"]].map(([v,t])=>`<option value="${v}"${(r.acesso||"ambos")===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
+      <td>${isM(r)||r.admin?'<span class="meta">Sim</span>':`<select data-f="autoriza"><option value="0"${!r.autoriza?" selected":""}>Não</option><option value="1"${r.autoriza?" selected":""}>Sim</option></select>`}</td>
       <td>${isM(r)?"Master":`<select data-f="papel">${[["vendedor","Vendedor"],["supervisor","Supervisor"],["admin","Admin"]].map(([v,t])=>`<option value="${v}"${pap(r)===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
       <td>${pap(r)==="vendedor"?`<select data-f="sup"><option value="">— nenhum —</option>${sups.map(x=>`<option value="${e(x.id)}"${r.sup===x.id?" selected":""}>${e(x.nome)}</option>`).join("")}</select>`:'<span class="meta">—</span>'}</td>
       <td><select data-f="ativo"><option value="1"${r.ativo?" selected":""}>Liberado</option><option value="0"${!r.ativo?" selected":""}>${!r.ativo&&!r.liberadoEm?"Aguardando":"Inativo"}</option></select></td><td>${e((r.criadoEm||"").slice(0,10).split("-").reverse().join("/"))}</td>
       <td>${isM(r)||r.id===auth.currentUser.uid?"":`<button class="btn sm ghost danger" type="button" data-del>Excluir</button>`}</td></tr>`).join("")},()=>{});
   q$("#eqBody").addEventListener("change",async ev=>{const sel=ev.target.closest("[data-f]");if(!sel)return;const id=sel.closest("tr").dataset.u;const f=sel.dataset.f;
-    const up=f==="ativo"?(sel.value==="1"?{ativo:true,liberadoEm:new Date().toISOString()}:{ativo:false,inativadoEm:new Date().toISOString()}):f==="papel"?{papel:sel.value,admin:sel.value==="admin"}:{[f]:sel.value};
+    const up=f==="ativo"?(sel.value==="1"?{ativo:true,liberadoEm:new Date().toISOString()}:{ativo:false,inativadoEm:new Date().toISOString()}):f==="papel"?{papel:sel.value,admin:sel.value==="admin"}:f==="autoriza"?{autoriza:sel.value==="1"}:{[f]:sel.value};
     try{await fs.doc("usuarios/"+id).update(up)}catch(e){alertMsg("Não foi possível salvar.")}});
   let pend=null;q$("#eqBody").addEventListener("click",async ev=>{const b=ev.target.closest("[data-del]");if(!b)return;const id=b.closest("tr").dataset.u;
     if(pend!==id){pend=id;b.textContent="Confirmar exclusão";setTimeout(()=>{if(pend===id){pend=null;b.textContent="Excluir"}},5000);return}
@@ -2223,6 +2224,6 @@ window.__startLive=initLive;
 })();
 </script>
 
-<script src="portal.js?v=3"></script>
+<script src="portal.js?v=4"></script>
 </body>
 </html>

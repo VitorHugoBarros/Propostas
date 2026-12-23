@@ -167,6 +167,10 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-aut{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.pt-aut input{width:170px;font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:7px;background:var(--surface);color:var(--ink);letter-spacing:2px}
+      .pt-autErr{display:block;margin-top:6px;font-weight:600}
+      .pt-autbox{display:grid;gap:8px;padding:12px;border:1px solid var(--rule);border-radius:10px;background:var(--surface-2)}.pt-autbox .btn{justify-self:start}
+      .pt-autcod{font-size:30px;font-weight:700;letter-spacing:4px;font-family:ui-monospace,Menlo,monospace}
       @media (max-width:600px){.pt-card{grid-template-columns:1fr}.pt-card img,.pt-card .pt-pdf{width:100%;max-height:240px}}
       .pt-mini{font-size:12px;color:var(--muted)}
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pt-fields input.vf{background:#3a2a05}:root:not([data-theme="light"]) .pt-msg.w{background:#2b2111;color:#ffd591}:root:not([data-theme="light"]) .pt-msg.x{background:#2a1215;color:#ffa39e}}
@@ -185,6 +189,7 @@
           <div class="pt-drop" id="ptDrop" tabindex="0" role="button" aria-label="Adicionar comprovantes"><b>＋ Adicionar comprovantes</b><br><span class="pt-mini">Clique, arraste as imagens ou PDFs aqui, ou cole (Ctrl+V). Um comprovante por imagem, na ordem das partes.</span></div>
           <input type="file" id="ptFile" accept="image/*,application/pdf" multiple hidden>
           <div class="pt-acts"><button class="btn sm" type="button" id="ptUpd">↻ Atualizar legendas</button><button class="btn sm ghost" type="button" id="ptClear">Nova venda (limpar)</button></div>
+          <div id="ptAutBox" class="pt-autbox" hidden><b>Autorizar comprovante de outro mês</b><span class="pt-mini">Quando um vendedor pedir, gere um código e mande para ele. Cada código libera 1 comprovante e vence em 2 horas.</span><button class="btn sm" type="button" id="ptAutGen">Gerar código</button><div id="ptAutCod" class="pt-autcod" hidden></div><span class="pt-mini" id="ptAutSt"></span></div>
           <p class="pt-mini" style="margin:0">Mudou algum dado acima? As legendas já se atualizam sozinhas, sem precisar mandar os comprovantes de novo. O botão ↻ força a atualização.</p>
         </div></section>
       <section class="pane"><div class="pane-h"><h2>Legendas</h2><span class="count" id="ptCount"></span></div>
@@ -210,7 +215,11 @@
     $("#ptList").addEventListener("click", onCardClick);
     $("#ptTop").addEventListener("change", e => { const c = e.target.closest("[data-ok]"); if (!c) return; const [k, id] = c.dataset.ok.split(":"); P.items.filter(i => String(i.id) === id || k === "dup").forEach(i => { if (k === "conta" && String(i.id) === id) i.contaOk = c.checked; if (k === "dup" && i.dupKey === id) i.dupOk = c.checked }); render() });
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-copyall]"); if (b) copyText(caps().map((c, i) => `— LEGENDA DA IMAGEM ${i + 1} —\n${c}`).join("\n\n"), b) });
-    syncTipo(); fillAgencias(); render();
+    $("#ptAutGen").addEventListener("click", gerarCodigo);
+    $("#ptTop").addEventListener("input", e => { const c = e.target.closest("[data-autcod]"); if (!c) return; const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) it.autTxt = c.value });
+    $("#ptTop").addEventListener("keydown", e => { const c = e.target.closest("[data-autcod]"); if (c && e.key === "Enter") { const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) usarCodigo(it) } });
+    $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-autok]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.autok); if (it) { b.disabled = true; b.textContent = "Conferindo…"; usarCodigo(it) } });
+    syncTipo(); fillAgencias(); buildAut(); render();
   }
   function fillAgencias() { try { const L = window.__LIVE && window.__LIVE.agencias || []; $("#ptAgList").innerHTML = L.map(a => `<option value="${esc(a.nome)}">`).join("") } catch (e) {} setTimeout(fillAgencias, 15000) }
   function syncTipo() { [...$("#ptTipo").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === P.tipo))); [...$("#ptTipo").children].forEach(b => b.classList.toggle("on", b.dataset.v === P.tipo)); $("#ptAgL").hidden = P.tipo !== "agencia"; $("#ptNumL").hidden = P.tipo !== "agencia"; $("#ptEqL").hidden = P.tipo !== "fisico" }
@@ -226,7 +235,7 @@
       if (it.isPdf) { const cs = await pdfToCanvases(it.file); it.thumb = cs[0].toDataURL("image/jpeg", .7); for (const c of cs) text += (await w.recognize(c)).data.text + "\n" }
       else { const img = await fileToImg(it.file); text = (await w.recognize(upscale(img))).data.text }
       it.text = text; const a = analisa(text); Object.assign(it, a);
-      it.pagador = a.pagador; it.valorTxt = isFinite(a.valor) ? brl(a.valor) : ""; it.forma = a.forma; it.data = a.data; it.status = "ok";
+      it.dataLida = a.data; it.pagador = a.pagador; it.valorTxt = isFinite(a.valor) ? brl(a.valor) : ""; it.forma = a.forma; it.data = a.data; it.status = "ok";
     } catch (e) { it.status = "erro"; it.err = String(e && e.message || e) }
     render();
   }
@@ -257,7 +266,8 @@
     if (P.items.some(isPeso) && !(cot() > 0)) { out.block.push({ t: "Tem comprovante em pesos: informe a cotação (pesos por R$ 1)." }) }
     for (const it of P.items) if (it.status === "ok") {
       if (P.aereo === "sim") { const ae = parseNum(it.aereo); if (it.aereo === "" || !isFinite(ae)) out.block.push({ t: `Informe o aéreo do comprovante ${idx(it)} (${it.pagador || "?"} – R$ ${isFinite(valorReais(it)) ? brl(valorReais(it)) : "?"}). Sem aéreo, coloque 0.` }); else if (ae > valorReais(it) + 0.001) out.block.push({ t: `O aéreo do comprovante ${idx(it)} é maior que o valor dele. Confira.` }) }
-      if (it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
+      if (foraDoMes(it) && !it.aut) { const d = it.dataLida || it.data; out.block.push({ x: true, html: `⛔ O comprovante ${idx(it)} é de ${esc(d)}, fora do mês atual. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="6" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` }) }
+      else if (it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento");
       if (falta.length) out.warn.push({ t: `⚠️ Não consegui ler ${falta.join(", ")} no comprovante ${idx(it)}. Preencha no cartão antes de postar.` });
       if (it.tipo === "Não identificado") out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira todos os campos.` });
@@ -275,7 +285,7 @@
       const vTxt = isPeso(it) ? `AR$ ${isFinite(parseNum(it.valorTxt)) ? brl(parseNum(it.valorTxt)) : "[VERIFICAR]"} (${money(vr)})` : money(vr);
       const pag = it.semPagador && !it.pagador ? P.reserva : it.pagador;
       const forma = fis ? (it.forma || "").replace(/^PIX Safra$/, "Pix").replace(/^TED Safra$/, "TED") : it.forma;
-      const extra = []; if (it.data && it.data !== hoje()) extra.push(["DATA DO COMPROVANTE", it.data]); if (isPeso(it)) extra.push(["COTAÇÃO", P.cot]);
+      const extra = []; if (it.data && it.data !== hoje()) extra.push(["DATA DO COMPROVANTE", it.data]); if (isPeso(it)) extra.push(["COTAÇÃO", P.cot]); if (it.aut) extra.push(["AUTORIZADO POR", it.aut.nome]);
       if (fis) {
         const L = [["VENDA FÍSICO"], ["RESERVA", V(P.reserva)], ["PAGADOR", V(pag)], ["VENDEDOR", V(vend)], ["EQUIPE", V(eq, "-")], ["VALOR DESTE COMPROVANTE", vTxt], ["FORMA", V(forma)], ["VALOR TERRESTRE", money(terr)], ["VALOR AÉREO", ae ? money(ae) : "-"], ["VALOR TOTAL DA VENDA", money(total)], ["PARTE", `${k + 1}/${n}`], ["DATA DA VENDA", hoje()], ...extra];
         return L.map(([a, b]) => b === undefined ? `*${a}*` : `*${a}:* ${b}`).join("\n");
@@ -285,6 +295,49 @@
     });
   }
 
+  /* ---------- autorização de comprovante fora do mês ---------- */
+  const mesAtual = () => { const d = new Date(); return `${pad(d.getMonth() + 1)}/${d.getFullYear()}` };
+  const foraDoMes = it => { if (it.status !== "ok") return false; const ds = [it.dataLida, it.data].filter(Boolean); return ds.some(d => d.slice(3) !== mesAtual()) };
+  const podeAutorizar = () => { const p = perfil(); return !!(p.admin || p.master || p.autoriza) };
+  const fsx = () => window.firebase && firebase.firestore();
+  const uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
+  const VALIDADE_H = 2;
+  async function gerarCodigo() {
+    const st = $("#ptAutSt"); st.textContent = "Gerando…";
+    for (let t = 0; t < 5; t++) {
+      const cod = String(Math.floor(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)));
+      const ref = fsx().doc("autorizacoes/" + cod);
+      try {
+        const ex = await ref.get(); if (ex.exists && !(ex.data().usado) && ex.data().validoAte > Date.now()) continue;
+        await ref.set({ criadoPor: uid(), criadoNome: perfil().nome || "", criadoEm: new Date().toISOString(), validoAte: Date.now() + VALIDADE_H * 3600e3, usado: false });
+        $("#ptAutCod").textContent = cod.replace(/(\d{3})(\d{3})/, "$1 $2"); $("#ptAutCod").hidden = false;
+        st.textContent = `Mande este código para o vendedor. Vale para 1 comprovante, por ${VALIDADE_H} horas.`;
+        try { if (gerarCodigo.off) gerarCodigo.off(); gerarCodigo.off = ref.onSnapshot(d => { const v = d.data(); if (v && v.usado) st.textContent = `✓ Usado por ${v.usadoNome || "?"} — reserva ${v.reserva || "?"}, ${v.valor || "?"}, comprovante de ${v.dataComp || "?"}.` }) } catch (e) {}
+        return;
+      } catch (e) { st.textContent = "Não consegui gerar o código (" + (e.code || e.message || e) + "). Fale com o Vitor."; return }
+    }
+  }
+  async function usarCodigo(it) {
+    const cod = String(it.autTxt || "").replace(/\D/g, ""); it.autErr = "";
+    if (cod.length !== 6) { it.autErr = "O código tem 6 números."; return render() }
+    try {
+      const ref = fsx().doc("autorizacoes/" + cod); const d = await ref.get(); const v = d.exists ? d.data() : null;
+      if (!v) it.autErr = "Código inválido.";
+      else if (v.usado) it.autErr = "Este código já foi usado.";
+      else if (!(v.validoAte > Date.now())) it.autErr = "Este código venceu. Peça outro.";
+      else {
+        const vr = valorReais(it);
+        await ref.update({ usado: true, usadoPor: uid(), usadoNome: $("#ptVend").value.trim(), usadoEm: new Date().toISOString(), reserva: P.reserva.trim(), pagador: it.pagador || "", valor: isFinite(vr) ? "R$ " + brl(vr) : it.valorTxt || "", dataComp: it.dataLida || it.data || "" });
+        it.aut = { nome: v.criadoNome || "autorizado", cod };
+      }
+    } catch (e) { it.autErr = "Não consegui conferir o código (" + (e.code || e.message || e) + ")." }
+    render();
+  }
+  function buildAut() {
+    const box = $("#ptAutBox"); if (!box) return; const ok = podeAutorizar(); box.hidden = !ok;
+    if (!ok) setTimeout(buildAut, 3000);
+  }
+
   /* ---------- tela ---------- */
   function render() {
     if (!built) return; const pr = problems(); const blocked = pr.block.length > 0; const C = blocked ? [] : caps();
@@ -292,6 +345,7 @@
     $("#ptCount").textContent = P.items.length ? `${P.items.length} comprovante(s)` : "";
     const msg = m => `<div class="pt-msg ${m.x || (m.t && m.t.startsWith("⛔")) ? "x" : "w"}">${m.html || esc(m.t)}</div>`;
     $("#ptTop").innerHTML = (pr.block.length ? pr.block.map(m => msg(Object.assign({ x: true }, m))).join("") : "") + pr.warn.map(msg).join("") + (C.length > 1 ? `<div class="pt-acts" style="margin:6px 0 12px"><button class="btn sm ghost" type="button" data-copyall>Copiar todas as legendas</button></div>` : "");
+    const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.autcod) { const id = ae.dataset.autcod, pos = ae.selectionStart; setTimeout(() => { const el = $(`[data-autcod="${id}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos) } catch (e) {} } }, 0) }
     const keep = document.activeElement && document.activeElement.closest(".pt-card") ? { id: document.activeElement.closest(".pt-card").dataset.id, f: document.activeElement.dataset.f, s: document.activeElement.selectionStart } : null;
     if (!P.items.length) { $("#ptList").innerHTML = `<p class="hint">Os comprovantes que você adicionar aparecem aqui, com a legenda pronta para copiar.</p>`; return }
     $("#ptList").innerHTML = P.items.map((it, k) => {
