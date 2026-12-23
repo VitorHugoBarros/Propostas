@@ -167,6 +167,8 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-fields input[readonly]{background:var(--surface-2);color:var(--ink);cursor:default;border-style:dashed}
+      .pt-link{background:none;border:0;padding:0;margin-top:8px;font:inherit;font-size:12.5px;color:var(--accent);text-decoration:underline;cursor:pointer}
       .pt-in{width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--ink)}
       .pt-lt{width:100%;font-size:13px}.pt-lt tbody tr[data-c]{cursor:pointer}.pt-lt td{vertical-align:top}
       .pt-reg{font-size:12px;margin-top:6px}.pt-reg.err{color:#cf1322;font-weight:600}
@@ -223,6 +225,7 @@
     $("#ptTop").addEventListener("change", e => { const c = e.target.closest("[data-ok]"); if (!c) return; const [k, id] = c.dataset.ok.split(":"); P.items.filter(i => String(i.id) === id || k === "dup").forEach(i => { if (k === "conta" && String(i.id) === id) i.contaOk = c.checked; if (k === "dup" && i.dupKey === id) i.dupOk = c.checked }); render() });
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-copyall]"); if (b) { copyText(caps().map((c, i) => `— LEGENDA DA IMAGEM ${i + 1} —\n${c}`).join("\n\n"), b); registra(P.items.filter(i => i.status !== "lendo")) } });
     $("#ptAutGen").addEventListener("click", gerarCodigo);
+    $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-cancedit]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.cancedit); if (it) { it.pedeEdit = false; render() } });
     $("#ptTop").addEventListener("change", e => { const c = e.target.closest("[data-jaok]"); if (!c) return; const it = P.items.find(i => String(i.id) === c.dataset.jaok); if (it && c.checked) { it.jaOk = true; it.codigo = it.ja.codigo; render() } });
     $("#ptTop").addEventListener("input", e => { const c = e.target.closest("[data-autcod]"); if (!c) return; const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) it.autTxt = c.value });
     $("#ptTop").addEventListener("keydown", e => { const c = e.target.closest("[data-autcod]"); if (c && e.key === "Enter") { const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) usarCodigo(it) } });
@@ -281,13 +284,17 @@
     if (P.items.some(isPeso) && !(cot() > 0)) { out.block.push({ t: "Tem comprovante em pesos: informe a cotação (pesos por R$ 1)." }) }
     for (const it of P.items) if (it.status === "ok") {
       if (P.aereo === "sim") { const ae = parseNum(it.aereo); if (it.aereo === "" || !isFinite(ae)) out.block.push({ t: `Informe o aéreo do comprovante ${idx(it)} (${it.pagador || "?"} – R$ ${isFinite(valorReais(it)) ? brl(valorReais(it)) : "?"}). Sem aéreo, coloque 0.` }); else if (ae > valorReais(it) + 0.001) out.block.push({ t: `O aéreo do comprovante ${idx(it)} é maior que o valor dele. Confira.` }) }
-      if (foraDoMes(it) && !it.aut) { const d = it.dataLida || it.data; out.block.push({ x: true, html: `⛔ O comprovante ${idx(it)} é de ${esc(d)}, fora do mês atual. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` }) }
-      else if (!foraDoMes(it) && it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
-      const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento");
-      if (falta.length) out.warn.push({ t: `⚠️ Não consegui ler ${falta.join(", ")} no comprovante ${idx(it)}. Preencha no cartão antes de postar.` });
+      const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
+      const motivos = [];
+      if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
+      if (falta.length && !editavel(it)) motivos.push(`não consegui ler ${falta.join(", ")}. Tente antes uma imagem mais nítida, com o comprovante inteiro`);
+      if (it.pedeEdit && !editavel(it)) motivos.push("você pediu para corrigir a leitura");
+      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}${it.pedeEdit && motivos.length === 1 ? `<button class="pt-link" type="button" data-cancedit="${it.id}">Cancelar o pedido de correção</button>` : ""}` });
+      else if (falta.length) out.block.push({ t: `Preencha ${falta.join(", ")} do comprovante ${idx(it)}.` });
+      if (!foraDoMes(it) && it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
       if (it.tipo === "Não identificado") out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira todos os campos.` });
     }
-    for (const it of P.items) if (it.status === "erro") out.warn.push({ t: `⚠️ Não consegui abrir o comprovante ${idx(it)} (${it.name}). Preencha os campos à mão ou tente outra imagem.` });
+    for (const it of P.items) if (it.status === "erro") out.block.push({ t: `Não consegui abrir o comprovante ${idx(it)} (${it.name}). Remova e tente outra imagem (print ou PDF do comprovante inteiro).` });
     return out;
   }
   function caps() {
@@ -313,6 +320,7 @@
   /* ---------- autorização de comprovante fora do mês ---------- */
   const mesAtual = () => { const d = new Date(); return `${pad(d.getMonth() + 1)}/${d.getFullYear()}` };
   const foraDoMes = it => { if (it.status !== "ok") return false; const ds = [it.dataLida, it.data].filter(Boolean); return ds.some(d => d.slice(3) !== mesAtual()) };
+  const editavel = it => !!(it.libEdit || it.status === "erro" && it.aut || podeAutorizar());
   const podeAutorizar = () => { const p = perfil(); return !!(p.admin || p.master || p.autoriza) };
   const fsx = () => window.firebase && firebase.firestore();
   const uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
@@ -343,7 +351,7 @@
       else {
         const vr = valorReais(it);
         await ref.update({ usado: true, usadoPor: uid(), usadoNome: $("#ptVend").value.trim(), usadoEm: new Date().toISOString(), reserva: P.reserva.trim(), pagador: it.pagador || "", valor: isFinite(vr) ? "R$ " + brl(vr) : it.valorTxt || "", dataComp: it.dataLida || it.data || "" });
-        it.aut = { nome: v.criadoNome || "autorizado", cod };
+        it.aut = { nome: v.criadoNome || "autorizado", cod }; it.libEdit = true;
       }
     } catch (e) { it.autErr = "Não consegui conferir o código (" + (e.code || e.message || e) + ")." }
     render();
@@ -416,23 +424,25 @@
       return `<div class="pt-card${it.status === "lendo" ? " pt-blk" : ""}" data-id="${it.id}">${pic}<div style="min-width:0">
         <div class="pt-h"><b>Comprovante ${k + 1} de ${P.items.length}</b>${st}</div>
         <div class="pt-fields">
-          <label>Pagador<input data-f="pagador" class="${vf(it.pagador || it.semPagador)}" value="${esc(it.pagador)}" placeholder="${it.semPagador ? "usa a reserva" : ""}"></label>
-          <label>Valor ${isPeso(it) ? "(AR$)" : "(R$)"}<input data-f="valorTxt" class="${vf(isFinite(parseNum(it.valorTxt)))}" inputmode="decimal" value="${esc(it.valorTxt)}"></label>
-          <label>Forma<input data-f="forma" class="${vf(it.forma)}" value="${esc(it.forma)}" list="ptFormas"></label>
-          <label>Data do comprovante<input data-f="data" value="${esc(it.data)}" placeholder="dd/mm/aaaa"></label>
+          <label>Pagador<input data-f="pagador"${editavel(it) ? "" : " readonly"} class="${vf(it.pagador || it.semPagador)}" value="${esc(it.pagador)}" placeholder="${it.semPagador ? "usa a reserva" : ""}"></label>
+          <label>Valor ${isPeso(it) ? "(AR$)" : "(R$)"}<input data-f="valorTxt"${editavel(it) ? "" : " readonly"} class="${vf(isFinite(parseNum(it.valorTxt)))}" inputmode="decimal" value="${esc(it.valorTxt)}"></label>
+          <label>Forma<input data-f="forma"${editavel(it) ? "" : " readonly"} class="${vf(it.forma)}" value="${esc(it.forma)}" list="ptFormas"></label>
+          <label>Data do comprovante<input data-f="data"${editavel(it) ? "" : " readonly"} value="${esc(it.data)}" placeholder="dd/mm/aaaa"></label>
           ${P.aereo === "sim" ? `<label>Aéreo neste (R$)<input data-f="aereo" class="${vf(it.aereo !== "")}" inputmode="decimal" value="${esc(it.aereo)}" placeholder="0"></label>` : ""}
         </div>
+        ${it.status !== "lendo" && !editavel(it) && !it.pedeEdit ? `<button class="pt-link" type="button" data-pedeedit>A leitura errou? Pedir código para corrigir</button>` : ""}${editavel(it) && !podeAutorizar() ? `<div class="pt-mini" style="margin-top:6px">Campos liberados para correção (autorizado por ${esc(it.aut ? it.aut.nome : "")}).</div>` : ""}
         ${cap ? `<div class="pt-cap">${esc(cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}`
           : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o comprovante…" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p><div class="pt-acts"><button class="btn sm ghost" type="button" data-up>↑</button><button class="btn sm ghost" type="button" data-down>↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>`}
       </div></div>`;
     }).join("") + `<datalist id="ptFormas"><option value="PIX Safra"><option value="TED Safra"><option value="ValePay 1x"><option value="ValePay 10x"><option value="ValePay 12x"><option value="Transferência argentina"><option value="Payway 1x"><option value="Direto GTA"></datalist>`;
     if (keep && keep.f) { const el = $(`.pt-card[data-id="${keep.id}"] [data-f="${keep.f}"]`); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.s) } catch (e) {} } }
   }
-  function onCardInput(e) { const inp = e.target.closest("[data-f]"); if (!inp) return; const it = P.items.find(i => String(i.id) === inp.closest(".pt-card").dataset.id); if (!it) return; it[inp.dataset.f] = inp.value; if (inp.dataset.f === "pagador" && inp.value) it.semPagador = false; clearTimeout(onCardInput.t); onCardInput.t = setTimeout(render, 250) }
+  function onCardInput(e) { const inp = e.target.closest("[data-f]"); if (!inp || inp.readOnly) return; const it = P.items.find(i => String(i.id) === inp.closest(".pt-card").dataset.id); if (!it) return; it[inp.dataset.f] = inp.value; if (inp.dataset.f === "pagador" && inp.value) it.semPagador = false; clearTimeout(onCardInput.t); onCardInput.t = setTimeout(render, 250) }
   function copyText(t, btn) { const done = () => { if (btn) { const o = btn.textContent; btn.textContent = "Copiado ✓"; setTimeout(() => btn.textContent = o, 1500) } }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => fallback()); else fallback(); function fallback() { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done() } catch (e) {} ta.remove() } }
   async function onCardClick(e) {
     const card = e.target.closest(".pt-card"); if (!card) return; const k = P.items.findIndex(i => String(i.id) === card.dataset.id); const it = P.items[k];
     if (e.target.closest("[data-zoom]")) { const src = e.target.src; const w = window.open(); if (w) w.document.write(`<img src="${src}" style="max-width:100%">`); return }
+    if (e.target.closest("[data-pedeedit]")) { it.pedeEdit = true; render(); return }
     if (e.target.closest("[data-del]")) { if (it.url) URL.revokeObjectURL(it.url); P.items.splice(k, 1); render(); return }
     if (e.target.closest("[data-up]") && k > 0) { P.items.splice(k - 1, 0, P.items.splice(k, 1)[0]); render(); return }
     if (e.target.closest("[data-down]") && k < P.items.length - 1) { P.items.splice(k + 1, 0, P.items.splice(k, 1)[0]); render(); return }
