@@ -95,8 +95,10 @@
       const ar = moneys(text, MONEY_AR); r.valor = labeled(/monto|importe|total|transferiste|enviaste/i, "ar"); if (!isFinite(r.valor) && ar.length) r.valor = Math.max(...ar.map(x => x.v));
       r.conta = empresaRecebeAR(text); return r;
     }
-    if (/valepay|dados\s+da\s+venda|dados\s+do\s+cliente|comprovante\s+de\s+transa[cç][aã]o|comprovante\s+de\s+pagamento/i.test(text) && (parc || /valepay/i.test(n))) {
-      r.tipo = "ValePay"; r.parcelas = parc || 1; r.forma = `ValePay ${r.parcelas}x`;
+    const vpPainel = /dados\s+do\s+cliente/i.test(text) && /dados\s+da\s+venda|calend[aá]rio\s+de\s+pagamento|repasse|link\s+de\s+pagamento|autoriza[cç][aã]o/i.test(text);
+    if (vpPainel || (/valepay|dados\s+da\s+venda|dados\s+do\s+cliente|comprovante\s+de\s+transa[cç][aã]o|comprovante\s+de\s+pagamento/i.test(text) && (parc || /valepay/i.test(n)))) {
+      let pv = parc; if (!pv) { const m = text.match(/(?:^|\s)(\d{1,2})\s+R\s?[$S5]\s?\d/m); if (m) pv = +m[1] }
+      r.tipo = "ValePay"; r.parcelas = pv || 1; r.forma = `ValePay ${r.parcelas}x`;
       if (/dados\s+do\s+cliente/i.test(text)) { for (let i = 0; i < lines.length; i++) if (/^\s*nome\b/i.test(lines[i])) { r.pagador = valueAfter(lines, i, "nome"); if (r.pagador) break } }
       else if (/destino/i.test(text) && /origem/i.test(text)) r.pagador = nameAfterSection(lines, /^\s*destino\b/i);
       else r.semPagador = true; // PDF "Comprovante de pagamento": não tem o pagador → usa a reserva
