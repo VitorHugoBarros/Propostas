@@ -149,7 +149,9 @@
   async function sha(f) { try { const b = await crypto.subtle.digest("SHA-256", await f.arrayBuffer()); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("") } catch (e) { return f.name + f.size } }
 
   /* ---------- estado ---------- */
-  const P = { tipo: "agencia", reserva: "", agencia: "", num: "", aereo: "nao", cot: "", items: [] };
+  const P = { tipo: "agencia", reserva: "", agencia: "", num: "", aereo: "nao", cot: "", com: "", comMesmo: false, items: [] };
+  const totalComp = () => P.items.filter(i => i.status !== "lendo").reduce((s, i) => s + (isFinite(valorReais(i)) ? valorReais(i) : 0), 0);
+  const comissionado = () => P.comMesmo ? totalComp() : parseNum(P.com);
   let seq = 0, built = false;
   const perfil = () => (window.BRUSH && window.BRUSH.perfil) || {};
 
@@ -179,6 +181,8 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-com{display:grid;gap:6px}.pt-chk{display:flex!important;gap:6px;align-items:center;color:var(--ink)!important}.pt-chk input{width:auto!important}
+      .pt-f input[readonly]{background:var(--surface-2)}
       .pt-clear{font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;border:0;background:#cf1322;color:#fff;cursor:pointer;white-space:nowrap}.pt-clear:hover{background:#a8071a}
       .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
       .pt-chip{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid #d48806;background:transparent;color:var(--ink);cursor:pointer}.pt-chip.on{background:#d48806;color:#fff}
@@ -204,6 +208,9 @@
           <label>Reserva (nome da reserva no sistema)<input id="ptRes" autocomplete="off"></label>
           <label id="ptAgL">Agência<input id="ptAg" list="ptAgList" autocomplete="off"><datalist id="ptAgList"></datalist></label>
           <label id="ptNumL">Nº da venda (se tiver)<input id="ptNum" autocomplete="off"></label>
+          <div id="ptComL" class="pt-com"><label>Valor comissionado da venda (R$)<input id="ptCom" inputmode="decimal" autocomplete="off" placeholder="valor que você vendeu"></label>
+            <label class="pt-chk"><input type="checkbox" id="ptComM"> É o mesmo valor dos comprovantes <span id="ptComT" class="pt-mini"></span></label>
+            <span class="pt-mini">Quando a agência já desconta a comissão dela, o comprovante vem menor: aqui vai o valor total que você vendeu.</span></div>
           <div class="pt-row"><label>Tem aéreo?<select id="ptAer"><option value="nao">Não</option><option value="sim">Sim</option></select></label>
           <label id="ptCotL" hidden>Cotação do peso (pesos por R$ 1)<input id="ptCot" inputmode="decimal" placeholder="ex.: 260"></label></div>
           <div class="pt-drop" id="ptDrop" tabindex="0" role="button" aria-label="Adicionar comprovantes"><b>＋ Adicionar comprovantes</b><br><span class="pt-mini">Clique, arraste as imagens ou PDFs aqui, ou cole (Ctrl+V). Um comprovante por imagem, na ordem das partes.</span></div>
@@ -225,6 +232,8 @@
     const bindIn = (id, key, ls) => { const el = $(id); el.addEventListener("input", () => { P[key] = el.value; if (ls) LS.set(ls, el.value); render() }) };
     bindIn("#ptRes", "reserva"); bindIn("#ptAg", "agencia"); bindIn("#ptNum", "num"); bindIn("#ptCot", "cot");
     $("#ptVend").addEventListener("input", e => { LS.set("vend", e.target.value); render() }); $("#ptEq").addEventListener("input", e => { LS.set("equipe", e.target.value); render() });
+    $("#ptCom").addEventListener("input", e => { P.com = e.target.value; render() });
+    $("#ptComM").addEventListener("change", e => { P.comMesmo = e.target.checked; render() });
     $("#ptAer").addEventListener("change", e => { P.aereo = e.target.value; render() });
     $("#ptTipo").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; P.tipo = b.dataset.v; LS.set("tipo", P.tipo); syncTipo(); render() });
     const drop = $("#ptDrop"), inp = $("#ptFile");
@@ -234,7 +243,7 @@
     ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on") }));
     drop.addEventListener("drop", e => addFiles([...(e.dataTransfer.files || [])]));
     document.addEventListener("paste", e => { if ($('[data-view="portal"]').hidden) return; const fs = [...(e.clipboardData && e.clipboardData.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs) } });
-    $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(s => $(s).value = ""); Object.assign(P, { reserva: "", agencia: "", num: "", cot: "", aereo: "nao" }); $("#ptAer").value = "nao"; render() });
+    $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(s => $(s).value = ""); Object.assign(P, { reserva: "", agencia: "", num: "", cot: "", aereo: "nao", com: "", comMesmo: false }); $("#ptAer").value = "nao"; $("#ptCom").value = ""; $("#ptComM").checked = false; render() });
     $("#ptUpd").addEventListener("click", e => { ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(sel => { const el = $(sel); const k = { "#ptRes": "reserva", "#ptAg": "agencia", "#ptNum": "num", "#ptCot": "cot" }[sel]; P[k] = el.value }); P.aereo = $("#ptAer").value; LS.set("vend", $("#ptVend").value); LS.set("equipe", $("#ptEq").value); render(); const b = e.currentTarget, o = b.textContent; b.textContent = "Legendas atualizadas ✓"; setTimeout(() => b.textContent = o, 1500) });
     $("#ptList").addEventListener("input", onCardInput);
     $("#ptList").addEventListener("click", onCardClick);
@@ -249,7 +258,7 @@
     syncTipo(); fillAgencias(); buildAut(); buildLanc(); render();
   }
   function fillAgencias() { try { const L = window.__LIVE && window.__LIVE.agencias || []; $("#ptAgList").innerHTML = L.map(a => `<option value="${esc(a.nome)}">`).join("") } catch (e) {} setTimeout(fillAgencias, 15000) }
-  function syncTipo() { [...$("#ptTipo").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === P.tipo))); [...$("#ptTipo").children].forEach(b => b.classList.toggle("on", b.dataset.v === P.tipo)); $("#ptAgL").hidden = P.tipo !== "agencia"; $("#ptNumL").hidden = P.tipo !== "agencia"; $("#ptEqL").hidden = P.tipo !== "fisico" }
+  function syncTipo() { [...$("#ptTipo").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === P.tipo))); [...$("#ptTipo").children].forEach(b => b.classList.toggle("on", b.dataset.v === P.tipo)); $("#ptAgL").hidden = P.tipo !== "agencia"; $("#ptNumL").hidden = P.tipo !== "agencia"; $("#ptComL").hidden = P.tipo !== "agencia"; $("#ptEqL").hidden = P.tipo !== "fisico" }
 
   async function addFiles(files) {
     files = files.filter(f => /^image\//.test(f.type) || f.type === "application/pdf" || /\.pdf$/i.test(f.name));
@@ -351,6 +360,7 @@
     if (!P.items.length) return out;
     if (P.items.some(i => i.status === "lendo")) out.block.push({ t: "Lendo os comprovantes…" });
     if (!P.reserva.trim()) out.block.push({ t: "Preencha a RESERVA." });
+    if (P.tipo === "agencia") { const c = comissionado(); if (!(c > 0)) out.block.push({ t: "Preencha o VALOR COMISSIONADO da venda (ou marque “É o mesmo valor dos comprovantes”)." }); else if (!P.items.some(i => i.status === "lendo") && c + 0.001 < totalComp()) out.warn.push({ t: `⚠️ O valor comissionado (R$ ${brl(c)}) é menor que a soma dos comprovantes (R$ ${brl(totalComp())}). Confira.` }) }
     if (P.tipo === "agencia" && !P.agencia.trim()) out.block.push({ t: "Preencha a AGÊNCIA." });
     if (!$("#ptVend").value.trim()) out.block.push({ t: "Preencha seu nome." });
     for (const it of P.items) if (it.status === "ok" && it.conta === false) {
@@ -392,7 +402,7 @@
         const L0 = [["VENDA FÍSICO"], ["RESERVA", V(P.reserva)], ["PAGADOR", V(pag)], ["VENDEDOR", V(vend)], ["EQUIPE", V(eq, "-")], ["VALOR DESTE COMPROVANTE", vTxt], ["FORMA", V(forma)], ["VALOR TERRESTRE", money(terr)], ["VALOR AÉREO", ae ? money(ae) : "-"], ["VALOR TOTAL DA VENDA", money(total)], ["PARTE", `${k + 1}/${n}`], ["DATA DE LANÇAMENTO", hoje()], ...extra]; const L = [...L0, ["CÓDIGO", it.codigo]];
         return L.map(([a, b]) => b === undefined ? `*${a}*` : `*${a}:* ${b}`).join("\n").toLocaleUpperCase("pt-BR");
       }
-      const L0 = [["VENDA AGÊNCIA"], ["AGÊNCIA", V(P.agencia)], ["Nº DA VENDA", P.num.trim() || "não informado"], ["RESERVA", V(P.reserva)], ["PAGADOR", V(pag)], ["VENDEDORA", V(vend)], ["VALOR DESTE COMPROVANTE", vTxt], ["FORMA", V(forma)], ["VALOR TERRESTRE", money(terr)], ["VALOR AÉREO", money(ae)], ["VALOR TOTAL DA VENDA", money(total)], ["PARTE", `${k + 1}/${n}`], ["DATA DE LANÇAMENTO", hoje()], ...extra]; const L = [...L0, ["CÓDIGO", it.codigo]];
+      const L0 = [["VENDA AGÊNCIA"], ["AGÊNCIA", V(P.agencia)], ["Nº DA VENDA", P.num.trim() || "não informado"], ["RESERVA", V(P.reserva)], ["PAGADOR", V(pag)], ["VENDEDORA", V(vend)], ["VALOR DESTE COMPROVANTE", vTxt], ["FORMA", V(forma)], ["VALOR TERRESTRE", money(terr)], ["VALOR AÉREO", money(ae)], ["VALOR COMISSIONADO", money(comissionado())], ["PARTE", `${k + 1}/${n}`], ["DATA DE LANÇAMENTO", hoje()], ...extra]; const L = [...L0, ["CÓDIGO", it.codigo]];
       return L.map(([a, b]) => b === undefined ? a : `${a}: ${b}`).join("\n").toLocaleUpperCase("pt-BR");
     });
   }
@@ -460,7 +470,7 @@
     const caps0 = caps(), all = P.items.filter(i => i.status !== "lendo"), vend = $("#ptVend").value.trim();
     await Promise.all(list.map(async it => {
       const k = all.indexOf(it); const vr = valorReais(it);
-      const d = { uid: uid(), vendedor: vend, equipe: P.tipo === "fisico" ? $("#ptEq").value.trim() : "", venda: P.tipo, reserva: P.reserva.trim(), agencia: P.tipo === "agencia" ? P.agencia.trim() : "", numVenda: P.num.trim(),
+      const d = { uid: uid(), vendedor: vend, equipe: P.tipo === "fisico" ? $("#ptEq").value.trim() : "", venda: P.tipo, reserva: P.reserva.trim(), agencia: P.tipo === "agencia" ? P.agencia.trim() : "", numVenda: P.num.trim(), valorComissionado: P.tipo === "agencia" && comissionado() > 0 ? Math.round(comissionado() * 100) / 100 : null,
         pagador: it.pagador || (it.semPagador ? P.reserva.trim() : ""), valor: isFinite(vr) ? Math.round(vr * 100) / 100 : null, valorOriginal: it.valorTxt || "", moeda: it.moeda || "BRL", forma: it.forma || "", dataComp: it.dataLida || it.data || "",
         parte: `${k + 1}/${all.length}`, hash: it.hash || "", txid: it.txid || "", autorizadoPor: it.aut ? it.aut.nome : "", preenchidoPeloVendedor: it.manual ? [...it.manual].map(f => f === "valorTxt" ? "valor" : f) : [], legenda: caps0[k] || "", atualizadoEm: new Date().toISOString() };
       if (!it.salvo && !it.jaOk) { d.criadoEm = d.atualizadoEm; d.dia = diaLocal(new Date()) } else d.editado = true;
@@ -473,7 +483,7 @@
   let LANC = [], lancOff = null, LROWS = [];
   function baixaCsv() {
     const cols = [["Data e hora", r => fmtQuando(r.criadoEm)], ["Código", r => r.codigo], ["Vendedor", r => r.vendedor], ["Equipe", r => r.equipe], ["Venda", r => r.venda === "fisico" ? "Físico" : "Agência"], ["Agência", r => r.agencia], ["Nº da venda", r => r.numVenda], ["Reserva", r => r.reserva], ["Pagador", r => r.pagador],
-      ["Valor (R$)", r => r.valor != null ? brl(r.valor) : ""], ["Valor no comprovante", r => r.valorOriginal], ["Moeda", r => r.moeda], ["Forma", r => r.forma], ["Data do comprovante", r => r.dataComp], ["Parte", r => r.parte ? "'" + r.parte : ""], ["Autorizado por", r => r.autorizadoPor],
+      ["Valor (R$)", r => r.valor != null ? brl(r.valor) : ""], ["Valor comissionado (R$)", r => r.valorComissionado != null ? brl(r.valorComissionado) : ""], ["Valor no comprovante", r => r.valorOriginal], ["Moeda", r => r.moeda], ["Forma", r => r.forma], ["Data do comprovante", r => r.dataComp], ["Parte", r => r.parte ? "'" + r.parte : ""], ["Autorizado por", r => r.autorizadoPor],
       ["Vendedor preencheu", r => (r.preenchidoPeloVendedor || []).join(", ")], ["Corrigido depois", r => r.editado ? "sim" : ""], ["Legenda", r => r.legenda]];
     const q = v => { v = String(v == null ? "" : v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v };
     const csv = "\ufeff" + [cols.map(c => c[0]).join(";"), ...LROWS.map(r => cols.map(c => q(c[1](r))).join(";"))].join("\r\n");
@@ -500,6 +510,7 @@
   function render() {
     if (!built) return; const pr = problems(); const blocked = pr.block.length > 0; const C = blocked ? [] : caps();
     $("#ptCotL").hidden = !P.items.some(isPeso);
+    { const t = totalComp(), ci = $("#ptCom"); $("#ptComT").textContent = t > 0 ? `(R$ ${brl(t)})` : ""; ci.readOnly = P.comMesmo; if (P.comMesmo) ci.value = t > 0 ? brl(t) : ""; }
     $("#ptCount").textContent = P.items.length ? `${P.items.length} comprovante(s)` : "";
     const msg = m => `<div class="pt-msg ${m.x || (m.t && m.t.startsWith("⛔")) ? "x" : "w"}">${m.html || esc(m.t)}</div>`;
     $("#ptTop").innerHTML = (pr.block.length ? pr.block.map(m => msg(Object.assign({ x: true }, m))).join("") : "") + pr.warn.map(msg).join("") + (C.length > 1 ? `<div class="pt-acts" style="margin:6px 0 12px"><button class="btn sm ghost" type="button" data-copyall>Copiar todas as legendas</button></div>` : "");
