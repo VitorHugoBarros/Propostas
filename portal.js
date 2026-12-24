@@ -133,7 +133,18 @@
     return out;
   }
   const fileToImg = f => new Promise((ok, no) => { const u = URL.createObjectURL(f); const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = u });
-  function upscale(img) { const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height; const k = w < 900 ? 2 : 1; if (k === 1 && img instanceof HTMLCanvasElement) return img; const c = document.createElement("canvas"); c.width = w * k; c.height = h * k; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height); return c }
+  // prepara a imagem para a leitura: cinza, fundo claro (inverte telas escuras), contraste e tamanho bom para letras pequenas
+  function upscale(img, modo) {
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const alvo = modo === 2 ? 2600 : modo === 3 ? 1700 : 2000; let k = Math.min(4, Math.max(1, alvo / w)); if (w * k * h * k > 16e6) k = Math.sqrt(16e6 / (w * h));
+    const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const id = g.getImageData(0, 0, c.width, c.height), d = id.data; let soma = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; d[i] = y; soma += y }
+    const escuro = soma / n < 115;
+    for (let i = 0; i < d.length; i += 4) { let y = d[i]; if (escuro) y = 255 - y; y = (y - 128) * 1.35 + 128; if (modo >= 2) y = y < 150 ? 0 : 255; y = y < 0 ? 0 : y > 255 ? 255 : y; d[i] = d[i + 1] = d[i + 2] = y }
+    g.putImageData(id, 0, 0); return c;
+  }
   async function sha(f) { try { const b = await crypto.subtle.digest("SHA-256", await f.arrayBuffer()); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("") } catch (e) { return f.name + f.size } }
 
   /* ---------- estado ---------- */
@@ -240,16 +251,35 @@
     for (const f of files) { const it = { id: ++seq, file: f, name: f.name, isPdf: f.type === "application/pdf" || /\.pdf$/i.test(f.name), url: "", status: "lendo", aereo: "", pagador: "", valorTxt: "", forma: "", data: "", tipo: "", hash: await sha(f) }; if (!it.isPdf) it.url = URL.createObjectURL(f); P.items.push(it) }
     render(); for (const it of P.items.filter(i => i.status === "lendo" && !i.busy)) { it.busy = true; read(it) }
   }
-  async function read(it) {
+  // lê com mais de um tratamento de imagem e só aceita o valor quando duas leituras concordam
+  async function ocrModo(w, it, modo) {
+    if (it.isPdf) { const cs = it._cs || (it._cs = await pdfToCanvases(it.file)); if (!it.thumb) it.thumb = cs[0].toDataURL("image/jpeg", .7); let t = ""; for (const c of cs) t += (await w.recognize(modo ? upscale(c, modo) : c)).data.text + "\n"; return t }
+    const img = it._img || (it._img = await fileToImg(it.file)); return (await w.recognize(modo ? upscale(img, modo) : img)).data.text;
+  }
+  function vota(rs) {
+    const conta = (f, k) => { const m = new Map(); rs.forEach(r => { const v = f(r); if (v === "" || v == null || (typeof v === "number" && !isFinite(v))) return; const kk = k ? k(v) : v; m.set(kk, (m.get(kk) || { v, n: 0 })); m.get(kk).n++ }); return [...m.values()].sort((a, b) => b.n - a.n) };
+    const nota = r => (r.pagador ? 1 : 0) + (isFinite(r.valor) ? 1 : 0) + (r.data ? 1 : 0) + (r.tipo !== "Não identificado" ? 1 : 0);
+    const base = Object.assign({}, rs.slice().sort((a, b) => nota(b) - nota(a))[0]);
+    const vs = conta(r => r.valor); base.valor = vs.length && vs[0].n >= 2 ? vs[0].v : NaN; base.duvida = !isFinite(base.valor) && vs.length ? vs.map(x => x.v) : null;
+    const ps = conta(r => r.pagador, v => norm(v)); if (ps.length && ps[0].n >= 2) base.pagador = ps[0].v;
+    const ds = conta(r => r.data); if (ds.length) base.data = ds[0].v;
+    const ts = conta(r => r.tipo !== "Não identificado" ? r.tipo : ""); if (ts.length) { const t = rs.find(r => r.tipo === ts[0].v); const fs = conta(r => r.tipo === ts[0].v ? r.forma : ""); Object.assign(base, { tipo: t.tipo, moeda: t.moeda, semPagador: t.semPagador, contaTipo: t.contaTipo }); if (fs.length) base.forma = fs[0].v }
+    if (rs.some(r => r.conta === true)) base.conta = true; else if (rs.some(r => r.conta === false)) base.conta = false;
+    base.txid = (conta(r => r.txid)[0] || {}).v || ""; base.hora = (conta(r => r.hora)[0] || {}).v || "";
+    return base;
+  }
+  async function read(it, reler) {
     try {
-      const w = await getWorker(); let text = "";
-      if (it.isPdf) { const cs = await pdfToCanvases(it.file); it.thumb = cs[0].toDataURL("image/jpeg", .7); for (const c of cs) text += (await w.recognize(c)).data.text + "\n" }
-      else { const img = await fileToImg(it.file); text = (await w.recognize(upscale(img))).data.text }
-      it.text = text; const a = analisa(text); Object.assign(it, a);
-      it.codigo = it.codigo || novoCodigo(); it.dataLida = a.data; it.pagador = a.pagador; it.valorTxt = isFinite(a.valor) ? brl(a.valor) : ""; it.forma = a.forma; it.data = a.data; it.status = "ok";
+      const w = await getWorker(); const modos = reler ? [2, 3, 1, 0] : [2, 3]; const rs = [], txt = [];
+      for (const m of modos) { const t = await ocrModo(w, it, m); txt.push(t); rs.push(analisa(t)) }
+      const ok2 = () => { const a = rs[0], b = rs[1]; return isFinite(a.valor) && a.valor === b.valor && norm(a.pagador || "") === norm(b.pagador || "") };
+      if (!reler && !ok2()) { const t = await ocrModo(w, it, 1); txt.push(t); rs.push(analisa(t)) }
+      const a = vota(rs); it.text = txt.join("\n-----\n");
+      Object.assign(it, a, { aut: it.aut, libEdit: it.libEdit }); it.codigo = it.codigo || novoCodigo();
+      it.dataLida = a.data; it.pagador = a.pagador; it.valorTxt = isFinite(a.valor) ? brl(a.valor) : ""; it.forma = a.forma; it.data = a.data; it.status = "ok";
     } catch (e) { it.status = "erro"; it.err = String(e && e.message || e) }
     if (it.status === "erro") it.codigo = it.codigo || novoCodigo();
-    render(); if (it.status === "ok") checaJaLancado(it);
+    it.busy = false; it.relendo = false; render(); if (it.status === "ok" && !it.ja) checaJaLancado(it);
   }
 
   /* ---------- regras ---------- */
@@ -287,7 +317,7 @@
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
       const motivos = [];
       if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
-      if (falta.length && !editavel(it)) motivos.push(`não consegui ler ${falta.join(", ")}. Tente antes uma imagem mais nítida, com o comprovante inteiro`);
+      if (falta.length && !editavel(it)) motivos.push(`não consegui ler ${falta.join(", ")}${it.duvida ? ` com certeza (li ${it.duvida.map(v => "R$ " + brl(v)).join(" e ")})` : ""}. Clique em <b>↻ Ler de novo</b> no cartão; se não resolver, mande uma imagem mais nítida, com o comprovante inteiro`);
       if (it.pedeEdit && !editavel(it)) motivos.push("você pediu para corrigir a leitura");
       if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}${it.pedeEdit && motivos.length === 1 ? `<button class="pt-link" type="button" data-cancedit="${it.id}">Cancelar o pedido de correção</button>` : ""}` });
       else if (falta.length) out.block.push({ t: `Preencha ${falta.join(", ")} do comprovante ${idx(it)}.` });
@@ -430,9 +460,9 @@
           <label>Data do comprovante<input data-f="data"${editavel(it) ? "" : " readonly"} value="${esc(it.data)}" placeholder="dd/mm/aaaa"></label>
           ${P.aereo === "sim" ? `<label>Aéreo neste (R$)<input data-f="aereo" class="${vf(it.aereo !== "")}" inputmode="decimal" value="${esc(it.aereo)}" placeholder="0"></label>` : ""}
         </div>
-        ${it.status !== "lendo" && !editavel(it) && !it.pedeEdit ? `<button class="pt-link" type="button" data-pedeedit>A leitura errou? Pedir código para corrigir</button>` : ""}${editavel(it) && !podeAutorizar() ? `<div class="pt-mini" style="margin-top:6px">Campos liberados para correção (autorizado por ${esc(it.aut ? it.aut.nome : "")}).</div>` : ""}
+        ${it.status !== "lendo" ? `<button class="pt-link" type="button" data-reler style="margin-right:14px">↻ Ler de novo</button>` : ""}${it.status !== "lendo" && !editavel(it) && !it.pedeEdit ? `<button class="pt-link" type="button" data-pedeedit>A leitura errou? Pedir código para corrigir</button>` : ""}${editavel(it) && !podeAutorizar() ? `<div class="pt-mini" style="margin-top:6px">Campos liberados para correção (autorizado por ${esc(it.aut ? it.aut.nome : "")}).</div>` : ""}
         ${cap ? `<div class="pt-cap">${esc(cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}`
-          : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o comprovante…" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p><div class="pt-acts"><button class="btn sm ghost" type="button" data-up>↑</button><button class="btn sm ghost" type="button" data-down>↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>`}
+          : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o comprovante… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p><div class="pt-acts"><button class="btn sm ghost" type="button" data-up>↑</button><button class="btn sm ghost" type="button" data-down>↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>`}
       </div></div>`;
     }).join("") + `<datalist id="ptFormas"><option value="PIX Safra"><option value="TED Safra"><option value="ValePay 1x"><option value="ValePay 10x"><option value="ValePay 12x"><option value="Transferência argentina"><option value="Payway 1x"><option value="Direto GTA"></datalist>`;
     if (keep && keep.f) { const el = $(`.pt-card[data-id="${keep.id}"] [data-f="${keep.f}"]`); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.s) } catch (e) {} } }
@@ -442,6 +472,7 @@
   async function onCardClick(e) {
     const card = e.target.closest(".pt-card"); if (!card) return; const k = P.items.findIndex(i => String(i.id) === card.dataset.id); const it = P.items[k];
     if (e.target.closest("[data-zoom]")) { const src = e.target.src; const w = window.open(); if (w) w.document.write(`<img src="${src}" style="max-width:100%">`); return }
+    if (e.target.closest("[data-reler]")) { if (it.busy) return; it.busy = true; it.status = "lendo"; it.pedeEdit = false; it.ja = null; it.jaOk = false; render(); read(it, true); return }
     if (e.target.closest("[data-pedeedit]")) { it.pedeEdit = true; render(); return }
     if (e.target.closest("[data-del]")) { if (it.url) URL.revokeObjectURL(it.url); P.items.splice(k, 1); render(); return }
     if (e.target.closest("[data-up]") && k > 0) { P.items.splice(k - 1, 0, P.items.splice(k, 1)[0]); render(); return }
@@ -455,7 +486,7 @@
   }
 
   window.__portalShow = build;
-  window.__portalAnalisa = analisa; window.__portalP = P; // usado nos testes
+  window.__portalAnalisa = analisa; window.__portalPrep = upscale; window.__portalP = P; // usado nos testes
   document.addEventListener("click", e => { const b = e.target.closest('nav.tabs [data-tab="portal"]'); if (b) setTimeout(build, 0) });
   const tryInit = () => { const v = $('[data-view="portal"]'); if (v && !v.hidden) build() }; setInterval(tryInit, 700);
 })();
