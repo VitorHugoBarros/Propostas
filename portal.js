@@ -317,12 +317,11 @@
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
       const motivos = [];
       if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
-      if (falta.length && !editavel(it)) motivos.push(`não consegui ler ${falta.join(", ")}${it.duvida ? ` com certeza (li ${it.duvida.map(v => "R$ " + brl(v)).join(" e ")})` : ""}. Clique em <b>↻ Ler de novo</b> no cartão; se não resolver, mande uma imagem mais nítida, com o comprovante inteiro`);
-      if (it.pedeEdit && !editavel(it)) motivos.push("você pediu para corrigir a leitura");
-      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}${it.pedeEdit && motivos.length === 1 ? `<button class="pt-link" type="button" data-cancedit="${it.id}">Cancelar o pedido de correção</button>` : ""}` });
-      else if (falta.length) out.block.push({ t: `Preencha ${falta.join(", ")} do comprovante ${idx(it)}.` });
+      if (falta.length && !editavel(it)) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: não consegui ler ${falta.join(", ")}${it.duvida ? ` com certeza (li ${it.duvida.map(v => "R$ " + brl(v)).join(" e ")})` : ""}. Clique em <b>↻ Ler de novo</b> no cartão; se não resolver, mande uma imagem mais nítida, com o comprovante inteiro. Sem esses dados a legenda não é gerada.` });
+      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
+      else if (falta.length && editavel(it)) out.block.push({ t: `Preencha ${falta.join(", ")} do comprovante ${idx(it)}.` });
       if (!foraDoMes(it) && it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
-      if (it.tipo === "Não identificado") out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira todos os campos.` });
+      if (it.tipo === "Não identificado" && !falta.length) out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira a legenda antes de postar.` });
     }
     for (const it of P.items) if (it.status === "erro") out.block.push({ t: `Não consegui abrir o comprovante ${idx(it)} (${it.name}). Remova e tente outra imagem (print ou PDF do comprovante inteiro).` });
     return out;
@@ -350,7 +349,7 @@
   /* ---------- autorização de comprovante fora do mês ---------- */
   const mesAtual = () => { const d = new Date(); return `${pad(d.getMonth() + 1)}/${d.getFullYear()}` };
   const foraDoMes = it => { if (it.status !== "ok") return false; const ds = [it.dataLida, it.data].filter(Boolean); return ds.some(d => d.slice(3) !== mesAtual()) };
-  const editavel = it => !!(it.libEdit || it.status === "erro" && it.aut || podeAutorizar());
+  const editavel = it => podeAutorizar();
   const podeAutorizar = () => { const p = perfil(); return !!(p.admin || p.master || p.autoriza) };
   const fsx = () => window.firebase && firebase.firestore();
   const uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
@@ -381,7 +380,7 @@
       else {
         const vr = valorReais(it);
         await ref.update({ usado: true, usadoPor: uid(), usadoNome: $("#ptVend").value.trim(), usadoEm: new Date().toISOString(), reserva: P.reserva.trim(), pagador: it.pagador || "", valor: isFinite(vr) ? "R$ " + brl(vr) : it.valorTxt || "", dataComp: it.dataLida || it.data || "" });
-        it.aut = { nome: v.criadoNome || "autorizado", cod }; it.libEdit = true;
+        it.aut = { nome: v.criadoNome || "autorizado", cod };
       }
     } catch (e) { it.autErr = "Não consegui conferir o código (" + (e.code || e.message || e) + ")." }
     render();
@@ -460,7 +459,7 @@
           <label>Data do comprovante<input data-f="data"${editavel(it) ? "" : " readonly"} value="${esc(it.data)}" placeholder="dd/mm/aaaa"></label>
           ${P.aereo === "sim" ? `<label>Aéreo neste (R$)<input data-f="aereo" class="${vf(it.aereo !== "")}" inputmode="decimal" value="${esc(it.aereo)}" placeholder="0"></label>` : ""}
         </div>
-        ${it.status !== "lendo" ? `<button class="pt-link" type="button" data-reler style="margin-right:14px">↻ Ler de novo</button>` : ""}${it.status !== "lendo" && !editavel(it) && !it.pedeEdit ? `<button class="pt-link" type="button" data-pedeedit>A leitura errou? Pedir código para corrigir</button>` : ""}${editavel(it) && !podeAutorizar() ? `<div class="pt-mini" style="margin-top:6px">Campos liberados para correção (autorizado por ${esc(it.aut ? it.aut.nome : "")}).</div>` : ""}
+        ${it.status !== "lendo" ? `<button class="pt-link" type="button" data-reler style="margin-right:14px">↻ Ler de novo</button>` : ""}
         ${cap ? `<div class="pt-cap">${esc(cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}`
           : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o comprovante… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p><div class="pt-acts"><button class="btn sm ghost" type="button" data-up>↑</button><button class="btn sm ghost" type="button" data-down>↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>`}
       </div></div>`;
