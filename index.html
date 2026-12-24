@@ -307,6 +307,18 @@ nav.tabs button[aria-selected="true"] .cnt{background:var(--gold-soft);border-co
 #userBar button{border:1px solid var(--rule,#d6dedf);background:transparent;border-radius:999px;padding:3px 10px;cursor:pointer;font:inherit;color:inherit}
 .eq-t td,.eq-t th{padding:8px 10px;border-bottom:1px solid var(--rule,#d6dedf);text-align:left;font-size:13.5px}
 .eq-t select{padding:4px 6px}
+.eq-t td:first-child{font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap}
+.eq-acts{display:flex;gap:6px;margin-top:6px;font-size:13px;font-weight:400}
+.eq-g{border:1px solid var(--rule,#d6dedf);border-radius:12px;padding:14px 16px;margin:16px 0;background:var(--surface,#fff)}
+.eq-gh h3,.eq-g summary h3{display:flex;align-items:center;gap:10px;margin:0;font-size:18px}
+.eq-gh .hint{margin:4px 0 10px}
+.eq-n{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 8px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;background:#8c8c8c}
+.eq-esp{border-left:6px solid #d48806;background:#fffbe6}.eq-esp .eq-n{background:#d48806}
+.eq-lib{border-left:6px solid #389e0d}.eq-lib .eq-n{background:#389e0d}
+.eq-ina{border-left:6px solid #8c8c8c;opacity:.9}.eq-ina summary{cursor:pointer;list-style:none;display:grid;gap:4px}.eq-ina summary::-webkit-details-marker{display:none}.eq-ina[open] summary{margin-bottom:10px}
+.eq-vazio{margin:0;color:var(--muted);font-size:13.5px}
+button.eq-libbtn{background:#389e0d;color:#fff;border-color:#389e0d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .eq-esp{background:#2b2111}}
 </style>
 <div id="authGate">
   <div class="box">
@@ -458,7 +470,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
       </div>
       <p class="hint">O acesso já fica liberado. Mande o e-mail e a <b>senha provisória</b> para a pessoa pelo WhatsApp (o sistema monta a mensagem). Ela também recebe um e-mail com link para criar a senha, mas e-mails da empresa às vezes ficam presos no filtro. Depois de entrar, ela troca a senha em <b>Meu perfil</b>.</p>
       <p class="status" id="nvSt"></p><div id="nvMsg" hidden></div></details>
-    <div class="tbl-wrap"><table class="t eq-t"><thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th><th>Pode usar</th><th>Autoriza mês anterior</th><th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead><tbody id="eqBody"></tbody></table></div>
+    <div id="eqBody"></div>
     <div id="cvBox" hidden style="margin-top:18px"><h3>Convite enviado · aguardando o primeiro acesso</h3>
       <p class="hint">Essas pessoas já receberam o link para criar a senha. Assim que entrarem pela primeira vez, passam para a lista acima com o acesso liberado.</p>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Nome</th><th>E-mail</th><th>Setor</th><th>Tipo de acesso</th><th>Supervisor</th><th>Enviado em</th><th></th></tr></thead><tbody id="cvBody"></tbody></table></div>
@@ -472,17 +484,27 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
     const isM=r=>ADMINS.includes((r.email||"").toLowerCase());const pap=r=>isM(r)?"master":r.admin?"admin":(r.papel||"vendedor");
     const sups=rows.filter(r=>pap(r)==="supervisor");
     const nvSup=q$("#nvSup"),keep=nvSup.value;nvSup.innerHTML='<option value="">— nenhum —</option>'+sups.map(x=>`<option value="${e(x.id)}">${e(x.nome)}</option>`).join("");nvSup.value=keep;
-    q$("#eqBody").innerHTML=rows.map(r=>`<tr data-u="${e(r.id)}"><td>${e(r.nome)}${isM(r)?' <span class="meta">(master)</span>':""}</td><td>${e(r.email)}</td><td>${e(r.whats||"—")}</td>
+    const ROW=r=>`<tr data-u="${e(r.id)}"><td>${e(r.nome)}${isM(r)?' <span class="meta">(master)</span>':""}</td><td>${e(r.email)}</td><td>${e(r.whats||"—")}</td>
       <td><select data-f="tipo"><option value="agencias"${r.tipo==="agencias"?" selected":""}>Agências</option><option value="fisico"${r.tipo==="fisico"?" selected":""}>Físico</option></select></td>
       <td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<select data-f="acesso">${[["ambos","Orçamentos e Portal"],["orcamentos","Só orçamentos"],["portal","Só Portal do vendedor"]].map(([v,t])=>`<option value="${v}"${(r.acesso||"ambos")===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
       <td>${isM(r)||r.admin?'<span class="meta">Sim</span>':`<select data-f="autoriza"><option value="0"${!r.autoriza?" selected":""}>Não</option><option value="1"${r.autoriza?" selected":""}>Sim</option></select>`}</td>
       <td>${isM(r)?"Master":`<select data-f="papel">${[["vendedor","Vendedor"],["supervisor","Supervisor"],["admin","Admin"]].map(([v,t])=>`<option value="${v}"${pap(r)===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
       <td>${pap(r)==="vendedor"?`<select data-f="sup"><option value="">— nenhum —</option>${sups.map(x=>`<option value="${e(x.id)}"${r.sup===x.id?" selected":""}>${e(x.nome)}</option>`).join("")}</select>`:'<span class="meta">—</span>'}</td>
       <td><select data-f="ativo"><option value="1"${r.ativo?" selected":""}>Liberado</option><option value="0"${!r.ativo?" selected":""}>${!r.ativo&&!r.liberadoEm?"Aguardando":"Inativo"}</option></select></td><td>${e((r.criadoEm||"").slice(0,10).split("-").reverse().join("/"))}</td>
-      <td>${isM(r)||r.id===auth.currentUser.uid?"":`<button class="btn sm ghost danger" type="button" data-del>Excluir</button>`}</td></tr>`).join("")},()=>{});
+      <td>${isM(r)||r.id===auth.currentUser.uid?"":`<button class="btn sm ghost danger" type="button" data-del>Excluir</button>`}</td></tr>`;
+    const HEAD=`<thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th><th>Pode usar</th><th>Autoriza mês anterior</th><th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead>`;
+    const esp=rows.filter(r=>!r.ativo&&!r.liberadoEm&&!r.inativadoEm),lib=rows.filter(r=>r.ativo),ina=rows.filter(r=>!r.ativo&&(r.liberadoEm||r.inativadoEm));
+    const ACT=(r,html)=>{const s=ROW(r).replace(/<td>(?:<button class="btn sm ghost danger" type="button" data-del>Excluir<\/button>)?<\/td><\/tr>$/,"<td></td></tr>");const k=s.indexOf("</td>");return s.slice(0,k)+`<div class="eq-acts">${html}</div>`+s.slice(k)};
+    const ROWW=r=>ACT(r,`<button class="btn sm eq-libbtn" type="button" data-lib>✓ Liberar acesso</button><button class="btn sm ghost danger" type="button" data-del>Recusar</button>`);
+    const ROWI=r=>ACT(r,`<button class="btn sm" type="button" data-lib>Reativar</button><button class="btn sm ghost danger" type="button" data-del>Excluir</button>`);
+    const SEC=(cls,tit,sub,list,fn,open)=>`<section class="eq-g ${cls}"><div class="eq-gh"><h3>${tit}<span class="eq-n">${list.length}</span></h3><p class="hint">${sub}</p></div>${list.length?`<div class="tbl-wrap"><table class="t eq-t">${HEAD}<tbody>${list.map(fn).join("")}</tbody></table></div>`:`<p class="eq-vazio">Ninguém aqui.</p>`}</section>`;
+    q$("#eqBody").innerHTML=SEC("eq-esp","Aguardando liberação","Pediram acesso pelo site. Confira o setor e o tipo de acesso e clique em <b>Liberar acesso</b>. Se não for da equipe, clique em <b>Recusar</b>.",esp,ROWW)
+      +SEC("eq-lib","Liberados","Já entram no sistema.",lib,ROW)
+      +(ina.length?`<details class="eq-g eq-ina"><summary><h3>Inativos (acesso retirado)<span class="eq-n">${ina.length}</span></h3><span class="hint">Não conseguem mais entrar. Clique para ver; dá para reativar.</span></summary><div class="tbl-wrap"><table class="t eq-t">${HEAD}<tbody>${ina.map(ROWI).join("")}</tbody></table></div></details>`:"")},()=>{});
   q$("#eqBody").addEventListener("change",async ev=>{const sel=ev.target.closest("[data-f]");if(!sel)return;const id=sel.closest("tr").dataset.u;const f=sel.dataset.f;
     const up=f==="ativo"?(sel.value==="1"?{ativo:true,liberadoEm:new Date().toISOString()}:{ativo:false,inativadoEm:new Date().toISOString()}):f==="papel"?{papel:sel.value,admin:sel.value==="admin"}:f==="autoriza"?{autoriza:sel.value==="1"}:{[f]:sel.value};
     try{await fs.doc("usuarios/"+id).update(up)}catch(e){alertMsg("Não foi possível salvar.")}});
+  q$("#eqBody").addEventListener("click",async ev=>{const b=ev.target.closest("[data-lib]");if(!b)return;const id=b.closest("tr").dataset.u;b.disabled=true;try{await fs.doc("usuarios/"+id).update({ativo:true,liberadoEm:new Date().toISOString()})}catch(e){b.disabled=false;alertMsg("Não foi possível liberar.")}});
   let pend=null;q$("#eqBody").addEventListener("click",async ev=>{const b=ev.target.closest("[data-del]");if(!b)return;const id=b.closest("tr").dataset.u;
     if(pend!==id){pend=id;b.textContent="Confirmar exclusão";setTimeout(()=>{if(pend===id){pend=null;b.textContent="Excluir"}},5000);return}
     pend=null;b.disabled=true;try{const em=((EQROWS.find(r=>r.id===id)||{}).email||"").toLowerCase();await fs.doc("usuarios/"+id).delete();if(em){try{await fs.doc("convites/"+em).delete()}catch(_){}}alertMsg("Pessoa excluída da equipe.")}catch(e){b.disabled=false;alertMsg("Não foi possível excluir.")}});
@@ -2224,6 +2246,6 @@ window.__startLive=initLive;
 })();
 </script>
 
-<script src="portal.js?v=20"></script>
+<script src="portal.js?v=21"></script>
 </body>
 </html>

@@ -181,6 +181,7 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-lix{font:inherit;font-size:14px;background:none;border:1px solid transparent;border-radius:6px;padding:2px 6px;cursor:pointer;white-space:nowrap}.pt-lix:hover{border-color:var(--rule)}.pt-lix.on{font-size:12px;font-weight:600;color:#fff;background:#cf1322;border-color:#cf1322}
       .pt-com{display:grid;gap:6px}.pt-chk{display:flex!important;gap:6px;align-items:center;color:var(--ink)!important}.pt-chk input{width:auto!important}
       .pt-f input[readonly]{background:var(--surface-2)}
       .pt-clear{font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;border:0;background:#cf1322;color:#fff;cursor:pointer;white-space:nowrap}.pt-clear:hover{background:#a8071a}
@@ -227,7 +228,7 @@
         <div class="pt-row" style="margin-bottom:10px"><label class="pt-mini" style="display:grid;gap:4px">Buscar (código, vendedor, reserva, pagador)<input id="ptLBusca" class="pt-in" placeholder="ex.: BU-7K3P9X"></label><label class="pt-mini" style="display:grid;gap:4px">Dia (deixe vazio para todos)<input id="ptLDia" class="pt-in" type="date"></label></div>
         <div class="pt-acts" style="margin-bottom:10px"><button class="btn sm" type="button" id="ptLCsv">Baixar planilha (Excel)</button><span class="pt-mini" style="align-self:center">Baixa os lançamentos que estão na lista, com o filtro de dia e busca que estiver acima.</span><button class="btn sm ghost danger" type="button" id="ptZerar" hidden style="margin-left:auto">Zerar todos os lançamentos</button></div>
         <div id="ptZBox" class="pt-msg x" hidden></div>
-        <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>`;
+        <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th><th></th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>`;
     const p = perfil();
     $("#ptVend").value = LS.get("vend", p.nome || ""); $("#ptEq").value = LS.get("equipe", "");
     const bindIn = (id, key, ls) => { const el = $(id); el.addEventListener("input", () => { P[key] = el.value; if (ls) LS.set(ls, el.value); render() }) };
@@ -482,6 +483,7 @@
 
   /* ---------- lista e conferência (admins e quem autoriza) ---------- */
   let LANC = [], lancOff = null, LROWS = [];
+  const podeExcluir = () => { const p = perfil(); return !!(p.master || p.admin) };
   async function zerar(passo) {
     const box = $("#ptZBox"); const col = n => fsx().collection(n);
     if (passo === 1) { box.hidden = false; box.innerHTML = "Contando…"; try { const [a, b] = await Promise.all([col("lancamentos").get(), col("autorizacoes").get()]); zerar.ids = { l: a.docs.map(d => d.id), a: b.docs.map(d => d.id) };
@@ -505,6 +507,9 @@
     try { lancOff = fsx().collection("lancamentos").orderBy("criadoEm", "desc").limit(800).onSnapshot(s => { LANC = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())); renderLanc() }, e => { $("#ptLInfo").textContent = "Não consegui ler os lançamentos (" + (e.code || e.message || e) + ")." }) } catch (e) {}
     $("#ptLBusca").addEventListener("input", renderLanc); $("#ptLCsv").addEventListener("click", baixaCsv);
     if (perfil().master) { $("#ptZerar").hidden = false; $("#ptZerar").addEventListener("click", () => zerar(1)); $("#ptZBox").addEventListener("click", e => { if (e.target.id === "ptZOk") zerar(2); if (e.target.id === "ptZNo") $("#ptZBox").hidden = true }) } $("#ptLDia").addEventListener("change", renderLanc);
+    $("#ptLBody").addEventListener("click", async e => { const b = e.target.closest("[data-lix]"); if (!b) return; e.stopPropagation(); const c = b.dataset.lix;
+      if (b.dataset.conf !== "1") { b.dataset.conf = "1"; b.textContent = "Excluir " + c + "?"; b.classList.add("on"); setTimeout(() => { if (b.isConnected && b.dataset.conf === "1") { b.dataset.conf = ""; b.textContent = "🗑"; b.classList.remove("on") } }, 5000); return }
+      b.disabled = true; b.textContent = "Excluindo…"; try { await fsx().doc("lancamentos/" + c).delete(); LANC = LANC.filter(r => r.codigo !== c); renderLanc() } catch (er) { b.disabled = false; b.textContent = "Não consegui (" + (er.code || er.message || er) + ")" } }, true);
     $("#ptLBody").addEventListener("click", e => { const tr = e.target.closest("tr[data-c]"); if (!tr) return; const nx = tr.nextElementSibling; if (nx && nx.classList.contains("pt-lleg")) nx.hidden = !nx.hidden });
   }
   async function renderLanc() {
@@ -514,7 +519,7 @@
     if (!rows.length && /^BU-[A-Z0-9]{6}$/.test(cod)) { try { const d = await fsx().doc("lancamentos/" + cod).get(); if (d.exists) rows = [Object.assign({ codigo: d.id }, d.data())] } catch (e) {} }
     LROWS = rows; const tot = rows.reduce((s, r) => s + (r.valor || 0), 0);
     $("#ptLInfo").textContent = rows.length ? `${rows.length} lançamento(s) · R$ ${brl(tot)}` : (q ? "Nenhum lançamento com esse código ou nome. Legenda com código que não aparece aqui não passou pelo portal." : "Nenhum lançamento nesse dia.");
-    $("#ptLBody").innerHTML = rows.map(r => `<tr data-c="${esc(r.codigo)}"><td>${esc(fmtQuando(r.criadoEm))}</td><td><b>${esc(r.codigo)}</b>${r.editado ? ' <span class="pt-mini">(editado)</span>' : ""}${r.preenchidoPeloVendedor && r.preenchidoPeloVendedor.length ? `<br><span class="pt-mini" title="Campos que a leitura não teve certeza e o vendedor escolheu ou digitou">⚠ vendedor preencheu: ${esc(r.preenchidoPeloVendedor.join(", "))}</span>` : ""}</td><td>${esc(r.vendedor)}</td><td>${r.venda === "fisico" ? "Físico" : "Agência" + (r.agencia ? " · " + esc(r.agencia) : "")}</td><td>${esc(r.reserva)}</td><td>${esc(r.pagador)}</td><td style="white-space:nowrap">${r.valor != null ? "R$ " + brl(r.valor) : esc(r.valorOriginal)}</td><td>${esc(r.forma)}</td><td>${esc(r.dataComp)}</td><td>${esc(r.parte)}</td></tr><tr class="pt-lleg" hidden><td colspan="10"><div class="pt-cap" style="margin:4px 0">${esc(r.legenda || "")}</div>${r.autorizadoPor ? `<span class="pt-mini">Comprovante de outro mês autorizado por ${esc(r.autorizadoPor)}.</span>` : ""}</td></tr>`).join("");
+    $("#ptLBody").innerHTML = rows.map(r => `<tr data-c="${esc(r.codigo)}"><td>${esc(fmtQuando(r.criadoEm))}</td><td><b>${esc(r.codigo)}</b>${r.editado ? ' <span class="pt-mini">(editado)</span>' : ""}${r.preenchidoPeloVendedor && r.preenchidoPeloVendedor.length ? `<br><span class="pt-mini" title="Campos que a leitura não teve certeza e o vendedor escolheu ou digitou">⚠ vendedor preencheu: ${esc(r.preenchidoPeloVendedor.join(", "))}</span>` : ""}</td><td>${esc(r.vendedor)}</td><td>${r.venda === "fisico" ? "Físico" : "Agência" + (r.agencia ? " · " + esc(r.agencia) : "")}</td><td>${esc(r.reserva)}</td><td>${esc(r.pagador)}</td><td style="white-space:nowrap">${r.valor != null ? "R$ " + brl(r.valor) : esc(r.valorOriginal)}</td><td>${esc(r.forma)}</td><td>${esc(r.dataComp)}</td><td>${esc(r.parte)}</td><td>${podeExcluir() ? `<button class="pt-lix" type="button" data-lix="${esc(r.codigo)}" title="Excluir este lançamento">🗑</button>` : ""}</td></tr><tr class="pt-lleg" hidden><td colspan="11"><div class="pt-cap" style="margin:4px 0">${esc(r.legenda || "")}</div>${r.autorizadoPor ? `<span class="pt-mini">Comprovante de outro mês autorizado por ${esc(r.autorizadoPor)}.</span>` : ""}</td></tr>`).join("");
   }
 
   /* ---------- tela ---------- */
