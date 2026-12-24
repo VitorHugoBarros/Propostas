@@ -179,6 +179,8 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
+      .pt-chip{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid #d48806;background:transparent;color:var(--ink);cursor:pointer}.pt-chip.on{background:#d48806;color:#fff}
       .pt-fields input[readonly]{background:var(--surface-2);color:var(--ink);cursor:default;border-style:dashed}
       .pt-link{background:none;border:0;padding:0;margin-top:8px;font:inherit;font-size:12.5px;color:var(--accent);text-decoration:underline;cursor:pointer}
       .pt-in{width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--ink)}
@@ -318,6 +320,13 @@
       it._ws = null; it.text = txt.join("\n-----\n");
       Object.assign(it, a, { aut: it.aut }); it.codigo = it.codigo || novoCodigo();
       it.dataLida = a.data; it.pagador = a.pagador; it.valorTxt = isFinite(a.valor) ? brl(a.valor) : ""; it.forma = a.forma; it.data = a.data; it.status = "ok";
+      // o que não deu para ler com certeza fica aberto para o vendedor escolher entre as leituras mais próximas ou digitar
+      const uniq = arr => [...new Map(arr.filter(v => v !== "" && v != null).map(v => [norm(String(v)), v])).values()];
+      it.livre = new Set(); it.opc = {}; it.manual = new Set();
+      if (!it.pagador && !it.semPagador) { it.livre.add("pagador"); it.opc.pagador = uniq(rs.map(r => r.pagador)).slice(0, 4) }
+      if (!isFinite(a.valor)) { it.livre.add("valorTxt"); it.opc.valorTxt = uniq([...((cv && cv.lidos) || []), ...(a.duvida || []), ...rs.map(r => r.valor)].filter(v => isFinite(v) && v > 0).map(brl)).slice(0, 4) }
+      if (!it.forma) { it.livre.add("forma"); it.opc.forma = uniq(rs.map(r => r.forma)).slice(0, 4) }
+      if (!it.data) { it.livre.add("data"); it.opc.data = uniq(rs.map(r => r.data)).slice(0, 4) }
     } catch (e) { it.status = "erro"; it.err = String(e && e.message || e) }
     if (it.status === "erro") it.codigo = it.codigo || novoCodigo();
     it.busy = false; it.relendo = false; render(); if (it.status === "ok" && !it.ja) checaJaLancado(it);
@@ -358,9 +367,8 @@
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
       const motivos = [];
       if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
-      if (falta.length && !editavel(it)) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: não consegui ler ${falta.join(", ")}${it.duvida ? ` com certeza (li ${it.duvida.map(v => "R$ " + brl(v)).join(" e ")})` : ""}. Clique em <b>↻ Ler de novo</b> no cartão; se não resolver, mande uma imagem mais nítida, com o comprovante inteiro. Sem esses dados a legenda não é gerada.` });
-      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
-      else if (falta.length && editavel(it)) out.block.push({ t: `Preencha ${falta.join(", ")} do comprovante ${idx(it)}.` });
+      const NOME = { pagador: "o pagador", valorTxt: "o valor", forma: "a forma de pagamento", data: "a data" };
+      if (falta.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: não tive certeza ${falta.map(x => x.replace(/^o /, "do ").replace(/^a /, "da ")).join(", ")}. ${it.livre && it.livre.size ? "Escolha uma das opções no cartão ou digite nos campos em amarelo." : "Clique em <b>↻ Ler de novo</b> ou mande uma imagem mais nítida."}` });
       if (!foraDoMes(it) && it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
       if (it.tipo === "Não identificado" && !falta.length) out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira a legenda antes de postar.` });
     }
@@ -391,6 +399,7 @@
   const mesAtual = () => { const d = new Date(); return `${pad(d.getMonth() + 1)}/${d.getFullYear()}` };
   const foraDoMes = it => { if (it.status !== "ok") return false; const ds = [it.dataLida, it.data].filter(Boolean); return ds.some(d => d.slice(3) !== mesAtual()) };
   const editavel = it => podeAutorizar();
+  const podeEditar = (it, f) => podeAutorizar() || !!(it.livre && it.livre.has(f));
   const podeAutorizar = () => { const p = perfil(); return !!(p.admin || p.master || p.autoriza) };
   const fsx = () => window.firebase && firebase.firestore();
   const uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
@@ -451,7 +460,7 @@
       const k = all.indexOf(it); const vr = valorReais(it);
       const d = { uid: uid(), vendedor: vend, equipe: P.tipo === "fisico" ? $("#ptEq").value.trim() : "", venda: P.tipo, reserva: P.reserva.trim(), agencia: P.tipo === "agencia" ? P.agencia.trim() : "", numVenda: P.num.trim(),
         pagador: it.pagador || (it.semPagador ? P.reserva.trim() : ""), valor: isFinite(vr) ? Math.round(vr * 100) / 100 : null, valorOriginal: it.valorTxt || "", moeda: it.moeda || "BRL", forma: it.forma || "", dataComp: it.dataLida || it.data || "",
-        parte: `${k + 1}/${all.length}`, hash: it.hash || "", txid: it.txid || "", autorizadoPor: it.aut ? it.aut.nome : "", legenda: caps0[k] || "", atualizadoEm: new Date().toISOString() };
+        parte: `${k + 1}/${all.length}`, hash: it.hash || "", txid: it.txid || "", autorizadoPor: it.aut ? it.aut.nome : "", preenchidoPeloVendedor: it.manual ? [...it.manual].map(f => f === "valorTxt" ? "valor" : f) : [], legenda: caps0[k] || "", atualizadoEm: new Date().toISOString() };
       if (!it.salvo && !it.jaOk) { d.criadoEm = d.atualizadoEm; d.dia = diaLocal(new Date()) } else d.editado = true;
       try { await fsx().doc("lancamentos/" + it.codigo).set(d, { merge: true }); it.salvo = true; it.regErr = "" } catch (e) { it.regErr = "Não registrou o código (" + (e.code || e.message || e) + "). Copie de novo; se continuar, avise o Vitor." }
     }));
@@ -474,7 +483,7 @@
     if (!rows.length && /^BU-[A-Z0-9]{6}$/.test(cod)) { try { const d = await fsx().doc("lancamentos/" + cod).get(); if (d.exists) rows = [Object.assign({ codigo: d.id }, d.data())] } catch (e) {} }
     const tot = rows.reduce((s, r) => s + (r.valor || 0), 0);
     $("#ptLInfo").textContent = rows.length ? `${rows.length} lançamento(s) · R$ ${brl(tot)}` : (q ? "Nenhum lançamento com esse código ou nome. Legenda com código que não aparece aqui não passou pelo portal." : "Nenhum lançamento nesse dia.");
-    $("#ptLBody").innerHTML = rows.map(r => `<tr data-c="${esc(r.codigo)}"><td>${esc(fmtQuando(r.criadoEm))}</td><td><b>${esc(r.codigo)}</b>${r.editado ? ' <span class="pt-mini">(editado)</span>' : ""}</td><td>${esc(r.vendedor)}</td><td>${r.venda === "fisico" ? "Físico" : "Agência" + (r.agencia ? " · " + esc(r.agencia) : "")}</td><td>${esc(r.reserva)}</td><td>${esc(r.pagador)}</td><td style="white-space:nowrap">${r.valor != null ? "R$ " + brl(r.valor) : esc(r.valorOriginal)}</td><td>${esc(r.forma)}</td><td>${esc(r.dataComp)}</td><td>${esc(r.parte)}</td></tr><tr class="pt-lleg" hidden><td colspan="10"><div class="pt-cap" style="margin:4px 0">${esc(r.legenda || "")}</div>${r.autorizadoPor ? `<span class="pt-mini">Comprovante de outro mês autorizado por ${esc(r.autorizadoPor)}.</span>` : ""}</td></tr>`).join("");
+    $("#ptLBody").innerHTML = rows.map(r => `<tr data-c="${esc(r.codigo)}"><td>${esc(fmtQuando(r.criadoEm))}</td><td><b>${esc(r.codigo)}</b>${r.editado ? ' <span class="pt-mini">(editado)</span>' : ""}${r.preenchidoPeloVendedor && r.preenchidoPeloVendedor.length ? `<br><span class="pt-mini" title="Campos que a leitura não teve certeza e o vendedor escolheu ou digitou">⚠ vendedor preencheu: ${esc(r.preenchidoPeloVendedor.join(", "))}</span>` : ""}</td><td>${esc(r.vendedor)}</td><td>${r.venda === "fisico" ? "Físico" : "Agência" + (r.agencia ? " · " + esc(r.agencia) : "")}</td><td>${esc(r.reserva)}</td><td>${esc(r.pagador)}</td><td style="white-space:nowrap">${r.valor != null ? "R$ " + brl(r.valor) : esc(r.valorOriginal)}</td><td>${esc(r.forma)}</td><td>${esc(r.dataComp)}</td><td>${esc(r.parte)}</td></tr><tr class="pt-lleg" hidden><td colspan="10"><div class="pt-cap" style="margin:4px 0">${esc(r.legenda || "")}</div>${r.autorizadoPor ? `<span class="pt-mini">Comprovante de outro mês autorizado por ${esc(r.autorizadoPor)}.</span>` : ""}</td></tr>`).join("");
   }
 
   /* ---------- tela ---------- */
@@ -494,12 +503,13 @@
       return `<div class="pt-card${it.status === "lendo" ? " pt-blk" : ""}" data-id="${it.id}">${pic}<div style="min-width:0">
         <div class="pt-h"><b>Comprovante ${k + 1} de ${P.items.length}</b>${st}</div>
         <div class="pt-fields">
-          <label>Pagador<input data-f="pagador"${editavel(it) ? "" : " readonly"} class="${vf(it.pagador || it.semPagador)}" value="${esc(it.pagador)}" placeholder="${it.semPagador ? "usa a reserva" : ""}"></label>
-          <label>Valor ${isPeso(it) ? "(AR$)" : "(R$)"}<input data-f="valorTxt"${editavel(it) ? "" : " readonly"} class="${vf(isFinite(parseNum(it.valorTxt)))}" inputmode="decimal" value="${esc(it.valorTxt)}"></label>
-          <label>Forma<input data-f="forma"${editavel(it) ? "" : " readonly"} class="${vf(it.forma)}" value="${esc(it.forma)}" list="ptFormas"></label>
-          <label>Data do comprovante<input data-f="data"${editavel(it) ? "" : " readonly"} value="${esc(it.data)}" placeholder="dd/mm/aaaa"></label>
+          <label>Pagador<input data-f="pagador"${podeEditar(it, "pagador") ? "" : " readonly"} class="${vf(it.pagador || it.semPagador)}" value="${esc(it.pagador)}" placeholder="${it.semPagador ? "usa a reserva" : ""}"></label>
+          <label>Valor ${isPeso(it) ? "(AR$)" : "(R$)"}<input data-f="valorTxt"${podeEditar(it, "valorTxt") ? "" : " readonly"} class="${vf(isFinite(parseNum(it.valorTxt)))}" inputmode="decimal" value="${esc(it.valorTxt)}"></label>
+          <label>Forma<input data-f="forma"${podeEditar(it, "forma") ? "" : " readonly"} class="${vf(it.forma)}" value="${esc(it.forma)}" list="ptFormas"></label>
+          <label>Data do comprovante<input data-f="data"${podeEditar(it, "data") ? "" : " readonly"} value="${esc(it.data)}" placeholder="dd/mm/aaaa"></label>
           ${P.aereo === "sim" ? `<label>Aéreo neste (R$)<input data-f="aereo" class="${vf(it.aereo !== "")}" inputmode="decimal" value="${esc(it.aereo)}" placeholder="0"></label>` : ""}
         </div>
+        ${it.livre && it.livre.size && it.status === "ok" ? [...it.livre].map(f => { const L = { pagador: "Pagador", valorTxt: "Valor", forma: "Forma", data: "Data" }[f]; const o = (it.opc && it.opc[f]) || []; return `<div class="pt-opc"><span>${L}: não tive certeza.${o.length ? " É algum destes?" : " Digite no campo."}</span>${o.map(v => `<button type="button" class="pt-chip${String(it[f]) === String(v) ? " on" : ""}" data-opc="${f}" data-v="${esc(v)}">${f === "valorTxt" ? (isPeso(it) ? "AR$ " : "R$ ") : ""}${esc(v)}</button>`).join("")}${o.length ? `<span class="pt-mini">ou digite no campo</span>` : ""}</div>` }).join("") : ""}
         ${it.status !== "lendo" ? `<button class="pt-link" type="button" data-reler style="margin-right:14px">↻ Ler de novo</button>` : ""}
         ${cap ? `<div class="pt-cap">${esc(cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}`
           : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o comprovante… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p><div class="pt-acts"><button class="btn sm ghost" type="button" data-up>↑</button><button class="btn sm ghost" type="button" data-down>↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>`}
@@ -507,11 +517,12 @@
     }).join("") + `<datalist id="ptFormas"><option value="PIX Safra"><option value="TED Safra"><option value="ValePay 1x"><option value="ValePay 10x"><option value="ValePay 12x"><option value="Transferência argentina"><option value="Payway 1x"><option value="Direto GTA"></datalist>`;
     if (keep && keep.f) { const el = $(`.pt-card[data-id="${keep.id}"] [data-f="${keep.f}"]`); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.s) } catch (e) {} } }
   }
-  function onCardInput(e) { const inp = e.target.closest("[data-f]"); if (!inp || inp.readOnly) return; const it = P.items.find(i => String(i.id) === inp.closest(".pt-card").dataset.id); if (!it) return; it[inp.dataset.f] = inp.value; if (inp.dataset.f === "pagador" && inp.value) it.semPagador = false; clearTimeout(onCardInput.t); onCardInput.t = setTimeout(render, 250) }
+  function onCardInput(e) { const inp = e.target.closest("[data-f]"); if (!inp || inp.readOnly) return; const it = P.items.find(i => String(i.id) === inp.closest(".pt-card").dataset.id); if (!it) return; if (it.manual && it.livre && it.livre.has(inp.dataset.f)) it.manual.add(inp.dataset.f); it[inp.dataset.f] = inp.value; if (inp.dataset.f === "pagador" && inp.value) it.semPagador = false; clearTimeout(onCardInput.t); onCardInput.t = setTimeout(render, 250) }
   function copyText(t, btn) { const done = () => { if (btn) { const o = btn.textContent; btn.textContent = "Copiado ✓"; setTimeout(() => btn.textContent = o, 1500) } }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => fallback()); else fallback(); function fallback() { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done() } catch (e) {} ta.remove() } }
   async function onCardClick(e) {
     const card = e.target.closest(".pt-card"); if (!card) return; const k = P.items.findIndex(i => String(i.id) === card.dataset.id); const it = P.items[k];
     if (e.target.closest("[data-zoom]")) { const src = e.target.src; const w = window.open(); if (w) w.document.write(`<img src="${src}" style="max-width:100%">`); return }
+    const op = e.target.closest("[data-opc]"); if (op) { it[op.dataset.opc] = op.dataset.v; it.manual && it.manual.add(op.dataset.opc); render(); return }
     if (e.target.closest("[data-reler]")) { if (it.busy) return; it.busy = true; it.status = "lendo"; it.pedeEdit = false; it.ja = null; it.jaOk = false; render(); read(it, true); return }
     if (e.target.closest("[data-pedeedit]")) { it.pedeEdit = true; render(); return }
     if (e.target.closest("[data-del]")) { if (it.url) URL.revokeObjectURL(it.url); P.items.splice(k, 1); render(); return }
