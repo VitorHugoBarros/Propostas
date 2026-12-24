@@ -37,8 +37,13 @@
     m = t.match(/operaci[oó]n(?:\s+de\s+[A-Za-z ]{2,20}?)?\s*[:#]?\s*(\d{6,})/i); return m ? m[1] : "";
   }
   const LABELS = /^(nome|name|cpf|cnpj|cpf\/cnpj|institui|banco|ag[eê]ncia|conta|chave|tipo|valor|data|hora|descri|dados|para|de|origem|destino|origen|pagador|recebedor|favorecido|quem|id|c[oó]digo|autentic|comprovante|transfer|pix|ted|cuit|cuil|cvu|cbu|alias)\b/i;
-  const looksName = s => { s = s.trim(); return s.length >= 5 && s.length <= 70 && !/\d{3}/.test(s) && /[A-Za-zÀ-ú]{2,}\s+[A-Za-zÀ-ú]{2,}/.test(s) && !/brasileiros/i.test(s) };
-  const cleanName = s => s.replace(/^[\s:•|>\-–—=]+/, "").replace(/[\s|>•]+$/, "").replace(/\s{2,}/g, " ").trim();
+  // nome da própria empresa, mesmo com erro de leitura ("BRASILENROS MA MEVE")
+  const lev = (a, b) => { const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n] };
+  const ehEmpresa = v => { const n = String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim(); if (!n) return false; if (/brasileiros/.test(n)) return true; const ws = n.split(" "); if (ws.some(w => w.length >= 8 && lev(w, "brasileiros") <= 3)) return true; return lev(n.replace(/ ltda$/, "").replace(/ /g, ""), "brasileirosnaneve") <= 5 };
+  const looksName = s => { s = s.trim(); return s.length >= 5 && s.length <= 70 && !/\d{3}/.test(s) && /[A-Za-zÀ-ú]{2,}\s+[A-Za-zÀ-ú]{2,}/.test(s) && !ehEmpresa(s) };
+  // tira o rótulo "Nome:" mesmo quando a leitura erra ("Momea:", "Momac")
+  const tiraRotulo = s => { let m = s.match(/^\s*([A-Za-zÀ-ú]{2,8})\s*[:;]\s+(.+)$/); if (m && !/\s/.test(m[1])) return m[2]; m = s.match(/^\s*([nmNM][oa0OA][mnMN][A-Za-z]{0,3})[:;.]?\s+(.{5,})$/); if (m && m[1].length <= 6 && /^[A-ZÀ-Ú ]+$/.test(m[2].trim()) && !/^[A-ZÀ-Ú]+$/.test(m[1])) return m[2]; return s };
+  const cleanName = s => tiraRotulo(s.replace(/^[\s:•|>\-–—=]+/, "")).replace(/^[\s:•|>\-–—=]+/, "").replace(/[\s|>•]+$/, "").replace(/\s{2,}/g, " ").trim();
   // valor depois de um rótulo ("Nome X", "Nome: X") na mesma linha ou na próxima
   function valueAfter(lines, i, label) {
     const L = lines[i]; const re = new RegExp("^\\s*" + label + "\\s*[:\\-]?\\s*(.*)$", "i"); const m = L.match(re);
@@ -110,13 +115,13 @@
     const pix = /\bpix\b/i.test(text), ted = /\bted\b|transfer[eê]ncia|\bdoc\b/i.test(text);
     if (pix || ted) {
       r.tipo = pix ? "Pix" : "TED"; r.forma = pix ? "PIX Safra" : "TED Safra"; r.contaTipo = "BR";
-      r.pagador = nameAfterSection(lines, /^\s*(dados\s+do\s+pagador|dados\s+de\s+quem\s+pagou|quem\s+pagou|pagador|origem|conta\s+de\s+origem|remetente|enviado\s+por|de)\b\s*:?/i, /^\s*(dados\s+do\s+recebedor|recebedor|destino|para|favorecido|quem\s+recebeu)\b/i);
-      if (!r.pagador) { const nomes = []; for (let i = 0; i < lines.length; i++) if (/^\s*nome\b/i.test(lines[i])) { const v = valueAfter(lines, i, "nome"); if (v && !/brasileiros/i.test(v)) nomes.push(v) } r.pagador = nomes[0] || "" }
+      r.pagador = nameAfterSection(lines, /^\s*(dados\s+do\s+pagador|dados\s+de\s+quem\s+pagou|quem\s+pagou|dados\s+de\s+quem\s+fez(?:\s+a\s+transa[cç][aã]o)?|quem\s+fez(?:\s+a\s+transa[cç][aã]o)?|pagador|origem|conta\s+de\s+origem|remetente|enviado\s+por|de)\b\s*:?/i, /^\s*(dados\s+do\s+recebedor|recebedor|destino|para|favorecido|quem\s+recebeu|dados\s+de\s+quem\s+recebeu|dados\s+do\s+favorecido)\b/i);
+      if (!r.pagador) { const nomes = []; for (let i = 0; i < lines.length; i++) if (/^\s*nome\b/i.test(lines[i])) { const v = valueAfter(lines, i, "nome"); if (v && !ehEmpresa(v)) nomes.push(v) } r.pagador = nomes[0] || "" }
       r.valor = labeled(/^\s*valor\b|valor\s+(do\s+)?(pix|pagamento|transfer|enviado|total)|total|quantia/i); if (!isFinite(r.valor) && br.length) r.valor = br[0].v;
       r.conta = empresaRecebe(text); return r;
     }
     r.tipo = "Não identificado"; if (br.length) r.valor = br[0].v;
-    if (empresaRecebe(text)) { r.conta = true; r.contaTipo = "BR"; const nomes = []; for (let i = 0; i < lines.length; i++) if (/^\s*nome\b/i.test(lines[i])) { const v = valueAfter(lines, i, "nome"); if (v && !/brasileiros/i.test(v)) nomes.push(v) } r.pagador = nomes[0] || "" }
+    if (empresaRecebe(text)) { r.conta = true; r.contaTipo = "BR"; const nomes = []; for (let i = 0; i < lines.length; i++) if (/^\s*nome\b/i.test(lines[i])) { const v = valueAfter(lines, i, "nome"); if (v && !ehEmpresa(v)) nomes.push(v) } r.pagador = nomes[0] || "" }
     return r;
   }
 
@@ -182,6 +187,7 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-nova{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99;background:#1f2a36;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;font-size:14px}
       .pt-list .pt-cap,#ptList .pt-cap{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
       .pt-nocopy{font-size:12px;color:#cf1322;font-weight:600;margin:-4px 0 6px}
       .pt-lix{font:inherit;font-size:14px;background:none;border:1px solid transparent;border-radius:6px;padding:2px 6px;cursor:pointer;white-space:nowrap}.pt-lix:hover{border-color:var(--rule)}.pt-lix.on{font-size:12px;font-weight:600;color:#fff;background:#cf1322;border-color:#cf1322}
@@ -323,7 +329,8 @@
     const nota = r => (r.pagador ? 1 : 0) + (isFinite(r.valor) ? 1 : 0) + (r.data ? 1 : 0) + (r.tipo !== "Não identificado" ? 1 : 0);
     const base = Object.assign({}, rs.slice().sort((a, b) => nota(b) - nota(a))[0]);
     const vs = conta(r => r.valor); base.valor = vs.length && vs[0].n >= 2 ? vs[0].v : NaN; base.duvida = !isFinite(base.valor) && vs.length ? vs.map(x => x.v) : null;
-    const ps = conta(r => r.pagador, v => norm(v)); if (ps.length && ps[0].n >= 2) base.pagador = ps[0].v;
+    const bom = v => { v = String(v || "").trim(); return looksName(v) && /^[A-Za-zÀ-ÿ'.\- ]+$/.test(v) && v.split(/\s+/).filter(w => w.length >= 2).length >= 2 };
+    const ps = conta(r => bom(r.pagador) ? r.pagador : "", v => norm(v)); if (ps.length && (ps[0].n >= 2 || !bom(base.pagador))) base.pagador = ps[0].v; else if (!bom(base.pagador) && !base.semPagador) base.pagador = "";
     const ds = conta(r => r.data); if (ds.length) base.data = ds[0].v;
     const ts = conta(r => r.tipo !== "Não identificado" ? r.tipo : ""); if (ts.length) { const t = rs.find(r => r.tipo === ts[0].v); const fs = conta(r => r.tipo === ts[0].v ? r.forma : ""); Object.assign(base, { tipo: t.tipo, moeda: t.moeda, semPagador: t.semPagador, contaTipo: t.contaTipo }); if (fs.length) base.forma = fs[0].v }
     if (rs.some(r => r.conta === true)) base.conta = true; else if (rs.some(r => r.conta === false)) base.conta = false;
@@ -533,6 +540,15 @@
     $("#ptLInfo").textContent = rows.length ? `${rows.length} lançamento(s) · R$ ${brl(tot)}` : (q ? "Nenhum lançamento com esse código ou nome. Legenda com código que não aparece aqui não passou pelo portal." : "Nenhum lançamento nesse dia.");
     $("#ptLBody").innerHTML = rows.map(r => `<tr data-c="${esc(r.codigo)}"><td>${esc(fmtQuando(r.criadoEm))}</td><td><b>${esc(r.codigo)}</b>${r.editado ? ' <span class="pt-mini">(editado)</span>' : ""}${r.preenchidoPeloVendedor && r.preenchidoPeloVendedor.length ? `<br><span class="pt-mini" title="Campos que a leitura não teve certeza e o vendedor escolheu ou digitou">⚠ vendedor preencheu: ${esc(r.preenchidoPeloVendedor.join(", "))}</span>` : ""}</td><td>${esc(r.vendedor)}</td><td>${r.venda === "fisico" ? "Físico" : "Agência" + (r.agencia ? " · " + esc(r.agencia) : "")}</td><td>${esc(r.reserva)}</td><td>${esc(r.pagador)}</td><td style="white-space:nowrap">${r.valor != null ? "R$ " + brl(r.valor) : esc(r.valorOriginal)}</td><td>${esc(r.forma)}</td><td>${esc(r.dataComp)}</td><td>${esc(r.parte)}</td><td>${podeExcluir() ? `<button class="pt-lix" type="button" data-lix="${esc(r.codigo)}" title="Excluir este lançamento">🗑</button>` : ""}</td></tr><tr class="pt-lleg" hidden><td colspan="11"><div class="pt-cap" style="margin:4px 0">${esc(r.legenda || "")}</div>${r.autorizadoPor ? `<span class="pt-mini">Comprovante de outro mês autorizado por ${esc(r.autorizadoPor)}.</span>` : ""}</td></tr>`).join("");
   }
+
+  /* ---------- versão nova publicada: avisa e recarrega ---------- */
+  const MINHA_V = (() => { const sc = [...document.scripts].find(x => /portal\.js\?v=/.test(x.src)); return sc ? sc.src.split("v=")[1] : "" })();
+  async function checaVersao() {
+    try { const h = await (await fetch("index.html?nc=" + Date.now(), { cache: "no-store" })).text(); const m = h.match(/portal\.js\?v=(\w+)/); if (!m || !MINHA_V || m[1] === MINHA_V) return;
+      if (!P.items.length) { location.reload(); return }
+      if (!$("#ptNova")) { const d = document.createElement("div"); d.id = "ptNova"; d.className = "pt-nova"; d.innerHTML = `Saiu uma versão nova do portal. <button type="button" class="btn sm">Atualizar agora</button>`; d.querySelector("button").onclick = () => location.reload(); document.body.appendChild(d) } } catch (e) {}
+  }
+  setInterval(checaVersao, 120000); setTimeout(checaVersao, 5000); document.addEventListener("visibilitychange", () => { if (!document.hidden) checaVersao() });
 
   /* ---------- tela ---------- */
   function render() {
