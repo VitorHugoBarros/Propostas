@@ -225,7 +225,8 @@
     <section class="pane" id="ptLanc" hidden style="margin-top:18px"><div class="pane-h"><h2>Lançamentos pelo portal</h2><span class="count" id="ptLInfo"></span></div>
       <div class="sec"><p class="hint">Toda legenda copiada ou enviada pelo portal fica registrada aqui com o código dela. Para conferir uma venda do grupo, busque o código: se ele não aparecer, a legenda não saiu do portal. Clique numa linha para ver a legenda original.</p>
         <div class="pt-row" style="margin-bottom:10px"><label class="pt-mini" style="display:grid;gap:4px">Buscar (código, vendedor, reserva, pagador)<input id="ptLBusca" class="pt-in" placeholder="ex.: BU-7K3P9X"></label><label class="pt-mini" style="display:grid;gap:4px">Dia (deixe vazio para todos)<input id="ptLDia" class="pt-in" type="date"></label></div>
-        <div class="pt-acts" style="margin-bottom:10px"><button class="btn sm" type="button" id="ptLCsv">Baixar planilha (Excel)</button><span class="pt-mini" style="align-self:center">Baixa os lançamentos que estão na lista, com o filtro de dia e busca que estiver acima.</span></div>
+        <div class="pt-acts" style="margin-bottom:10px"><button class="btn sm" type="button" id="ptLCsv">Baixar planilha (Excel)</button><span class="pt-mini" style="align-self:center">Baixa os lançamentos que estão na lista, com o filtro de dia e busca que estiver acima.</span><button class="btn sm ghost danger" type="button" id="ptZerar" hidden style="margin-left:auto">Zerar todos os lançamentos</button></div>
+        <div id="ptZBox" class="pt-msg x" hidden></div>
         <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>`;
     const p = perfil();
     $("#ptVend").value = LS.get("vend", p.nome || ""); $("#ptEq").value = LS.get("equipe", "");
@@ -481,6 +482,15 @@
 
   /* ---------- lista e conferência (admins e quem autoriza) ---------- */
   let LANC = [], lancOff = null, LROWS = [];
+  async function zerar(passo) {
+    const box = $("#ptZBox"); const col = n => fsx().collection(n);
+    if (passo === 1) { box.hidden = false; box.innerHTML = "Contando…"; try { const [a, b] = await Promise.all([col("lancamentos").get(), col("autorizacoes").get()]); zerar.ids = { l: a.docs.map(d => d.id), a: b.docs.map(d => d.id) };
+      box.innerHTML = `Isso apaga <b>${zerar.ids.l.length} lançamento(s)</b> e <b>${zerar.ids.a.length} código(s) de autorização</b>, de todos os vendedores. <b>Não dá para desfazer.</b> Se quiser guardar, baixe a planilha antes (com o dia vazio).<span class="pt-aut"><input id="ptZTxt" placeholder="digite ZERAR" autocomplete="off"><button class="btn sm danger" type="button" id="ptZOk">Apagar tudo</button><button class="btn sm ghost" type="button" id="ptZNo">Cancelar</button></span>` } catch (e) { box.textContent = "Não consegui contar (" + (e.code || e.message || e) + ")." } return }
+    if ($("#ptZTxt").value.trim().toUpperCase() !== "ZERAR") { $("#ptZTxt").focus(); return }
+    box.innerHTML = "Apagando…"; let ok = 0, err = 0; const todos = [...zerar.ids.l.map(id => "lancamentos/" + id), ...zerar.ids.a.map(id => "autorizacoes/" + id)];
+    for (let i = 0; i < todos.length; i += 20) await Promise.all(todos.slice(i, i + 20).map(p => fsx().doc(p).delete().then(() => ok++, () => err++)));
+    box.innerHTML = err ? `Apaguei ${ok}; ${err} não consegui apagar (permissão). Me avise.` : `Pronto: ${ok} registro(s) apagado(s). O portal começa do zero a partir de agora.`; LANC = []; renderLanc(); setTimeout(() => { if (!err) box.hidden = true }, 8000);
+  }
   function baixaCsv() {
     const cols = [["Data e hora", r => fmtQuando(r.criadoEm)], ["Código", r => r.codigo], ["Vendedor", r => r.vendedor], ["Equipe", r => r.equipe], ["Venda", r => r.venda === "fisico" ? "Físico" : "Agência"], ["Agência", r => r.agencia], ["Nº da venda", r => r.numVenda], ["Reserva", r => r.reserva], ["Pagador", r => r.pagador],
       ["Valor (R$)", r => r.valor != null ? brl(r.valor) : ""], ["Valor comissionado (R$)", r => r.valorComissionado != null ? brl(r.valorComissionado) : ""], ["Valor no comprovante", r => r.valorOriginal], ["Moeda", r => r.moeda], ["Forma", r => r.forma], ["Data do comprovante", r => r.dataComp], ["Parte", r => r.parte ? "'" + r.parte : ""], ["Autorizado por", r => r.autorizadoPor],
@@ -493,7 +503,8 @@
     const box = $("#ptLanc"); if (!box) return; const ok = podeAutorizar(); box.hidden = !ok; if (!ok) return setTimeout(buildLanc, 3000);
     if (lancOff || !fsx()) return; { const d = new Date(); $("#ptLDia").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
     try { lancOff = fsx().collection("lancamentos").orderBy("criadoEm", "desc").limit(800).onSnapshot(s => { LANC = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())); renderLanc() }, e => { $("#ptLInfo").textContent = "Não consegui ler os lançamentos (" + (e.code || e.message || e) + ")." }) } catch (e) {}
-    $("#ptLBusca").addEventListener("input", renderLanc); $("#ptLCsv").addEventListener("click", baixaCsv); $("#ptLDia").addEventListener("change", renderLanc);
+    $("#ptLBusca").addEventListener("input", renderLanc); $("#ptLCsv").addEventListener("click", baixaCsv);
+    if (perfil().master) { $("#ptZerar").hidden = false; $("#ptZerar").addEventListener("click", () => zerar(1)); $("#ptZBox").addEventListener("click", e => { if (e.target.id === "ptZOk") zerar(2); if (e.target.id === "ptZNo") $("#ptZBox").hidden = true }) } $("#ptLDia").addEventListener("change", renderLanc);
     $("#ptLBody").addEventListener("click", e => { const tr = e.target.closest("tr[data-c]"); if (!tr) return; const nx = tr.nextElementSibling; if (nx && nx.classList.contains("pt-lleg")) nx.hidden = !nx.hidden });
   }
   async function renderLanc() {
