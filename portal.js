@@ -21,9 +21,10 @@
   function moneys(text, re) { const out = []; let m; re.lastIndex = 0; while ((m = re.exec(text))) out.push({ v: parseNum(m[1]), i: m.index }); return out.filter(x => isFinite(x.v) && x.v > 0) }
   function dateOf(text) {
     let m = text.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4}|\d{2})\b/);
-    if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; if (+m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) return `${pad(m[1])}/${pad(m[2])}/${y}` }
+    const anoOk = y => { const a = new Date().getFullYear(); return +y >= a - 1 && +y <= a + 1 };
+    if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; if (anoOk(y) && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) return `${pad(m[1])}/${pad(m[2])}/${y}` }
     m = norm(text).match(/(\d{1,2})\s*(?:de\s+)?(jan|fev|feb|mar|abr|apr|mai|may|jun|jul|ago|aug|set|sep|out|oct|nov|dez|dic|dec|ene)[a-z]*\.?\s*(?:de\s+)?(\d{4})/);
-    if (m) return `${pad(m[1])}/${pad(MES[m[2]])}/${m[3]}`;
+    if (m && anoOk(m[3])) return `${pad(m[1])}/${pad(MES[m[2]])}/${m[3]}`;
     m = text.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[3]}/${m[2]}/${m[1]}`;
     return "";
   }
@@ -251,10 +252,45 @@
     for (const f of files) { const it = { id: ++seq, file: f, name: f.name, isPdf: f.type === "application/pdf" || /\.pdf$/i.test(f.name), url: "", status: "lendo", aereo: "", pagador: "", valorTxt: "", forma: "", data: "", tipo: "", hash: await sha(f) }; if (!it.isPdf) it.url = URL.createObjectURL(f); P.items.push(it) }
     render(); for (const it of P.items.filter(i => i.status === "lendo" && !i.busy)) { it.busy = true; read(it) }
   }
-  // lê com mais de um tratamento de imagem e só aceita o valor quando duas leituras concordam
-  async function ocrModo(w, it, modo) {
-    if (it.isPdf) { const cs = it._cs || (it._cs = await pdfToCanvases(it.file)); if (!it.thumb) it.thumb = cs[0].toDataURL("image/jpeg", .7); let t = ""; for (const c of cs) t += (await w.recognize(modo ? upscale(c, modo) : c)).data.text + "\n"; return t }
-    const img = it._img || (it._img = await fileToImg(it.file)); return (await w.recognize(modo ? upscale(img, modo) : img)).data.text;
+  // lê com mais de um tratamento de imagem; o valor é confirmado lendo de perto só o recorte do número (só dígitos)
+  async function ocrModo(w, it, modo, comPalavras) {
+    const fontes = it.isPdf ? (it._cs || (it._cs = await pdfToCanvases(it.file))) : [it._img || (it._img = await fileToImg(it.file))];
+    if (it.isPdf && !it.thumb) it.thumb = fontes[0].toDataURL("image/jpeg", .7);
+    let text = ""; const cands = [];
+    for (const f of fontes) {
+      const cv = modo ? upscale(f, modo) : f; const r = await w.recognize(cv, {}, comPalavras ? { text: true, blocks: true } : { text: true }); text += r.data.text + "\n";
+      if (comPalavras) {
+        const ws = []; (r.data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(x => ws.push(x)))));
+        ws.forEach(x => { x.src = cv }); (it._ws || (it._ws = [])).push(...ws);
+        ws.forEach((x, k) => { if (!/\d[\d.,]*[.,]\d{2}\b/.test(x.text) || /\d{2}\/\d{2}/.test(x.text)) return; const b = Object.assign({}, x.bbox), pv = ws[k - 1]; if (pv && /R\s?[$S5]|^\$$|AR\$/.test(pv.text) && Math.abs(pv.bbox.y0 - b.y0) < (b.y1 - b.y0)) b.x0 = Math.min(b.x0, pv.bbox.x0); cands.push({ t: x.text, b, src: cv, f }) });
+      }
+    }
+    return { text, cands };
+  }
+  const numDe = t => { t = String(t || "").replace(/[^\d.,]/g, ""); const m = t.match(/^(\d[\d.,]*?)[.,](\d{2})$/); if (!m) return NaN; return parseFloat(m[1].replace(/[.,]/g, "") + "." + m[2]) };
+  let wdP = null;
+  const getDigitos = () => wdP || (wdP = loadScript("ocr/tesseract.min.js").then(() => Tesseract.createWorker(["por"], 1, { workerPath: "ocr/worker.min.js", corePath: "ocr/", langPath: "ocr", gzip: true, workerBlobURL: false })).then(async w => { await w.setParameters({ tessedit_char_whitelist: "0123456789.,R$", tessedit_pageseg_mode: "7" }); return w }));
+  function recorte(src, b, k) { const pw = (b.y1 - b.y0) * 0.6; const x0 = Math.max(0, b.x0 - pw), y0 = Math.max(0, b.y0 - pw), x1 = Math.min(src.width, b.x1 + pw), y1 = Math.min(src.height, b.y1 + pw); const c = document.createElement("canvas"); c.width = Math.max(1, Math.round((x1 - x0) * k)); c.height = Math.max(1, Math.round((y1 - y0) * k)); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height); return c }
+  let w7P = null;
+  const getLinha = () => w7P || (w7P = loadScript("ocr/tesseract.min.js").then(() => Tesseract.createWorker(["por", "spa"], 1, { workerPath: "ocr/worker.min.js", corePath: "ocr/", langPath: "ocr", gzip: true, workerBlobURL: false })).then(async w => { await w.setParameters({ tessedit_pageseg_mode: "7" }); return w }));
+  // nome do pagador: lê de perto só o trecho do nome (corrige "rn" lido como "m" etc.)
+  async function confirmaNome(ws, nome) {
+    if (!nome || !ws || !ws.length) return null; const toks = nome.split(/\s+/).map(norm); if (toks.length < 2) return null;
+    const i = ws.findIndex((x, k) => norm(x.text) === toks[0] && ws[k + 1] && norm(ws[k + 1].text) === toks[1]); if (i < 0) return null;
+    const seg = ws.slice(i, i + toks.length).filter(x => x.src === ws[i].src); const b = { x0: Math.min(...seg.map(x => x.bbox.x0)), y0: Math.min(...seg.map(x => x.bbox.y0)), x1: Math.max(...seg.map(x => x.bbox.x1)), y1: Math.max(...seg.map(x => x.bbox.y1)) };
+    const w7 = await getLinha(); const h = b.y1 - b.y0; const m = new Map(); let n = 0;
+    for (const t of [40, 55, 70, 90]) { const tx = cleanName((await w7.recognize(recorte(ws[i].src, b, t / h))).data.text.replace(/\n/g, " ")); if (!looksName(tx)) continue; n++; const k = norm(tx); m.set(k, { v: tx, c: ((m.get(k) || {}).c || 0) + 1 }) }
+    const top = [...m.values()].sort((a, b) => b.c - a.c)[0]; if (!top || top.c < 3) return null;
+    if (Math.abs(top.v.split(/\s+/).length - toks.length) > 1) return null; return top.v;
+  }
+  async function confirmaValor(cands, aprox, reler) {
+    if (!cands.length) return null;
+    const lidos = cands.map(c => ({ c, v: numDe(c.t) })); let alvo = lidos[0];
+    if (isFinite(aprox)) { const sc = x => isFinite(x.v) ? Math.abs(x.v - aprox) / Math.max(1, aprox) : 9; alvo = lidos.slice().sort((a, b) => sc(a) - sc(b))[0]; if (sc(alvo) > 0.5) return null }
+    const wd = await getDigitos(); const c = alvo.c, h = c.b.y1 - c.b.y0; const vs = [];
+    for (const tgt of (reler ? [36, 48, 60, 72, 90] : [40, 60, 80])) { const r = await wd.recognize(recorte(c.src, c.b, tgt / h)); vs.push(numDe(r.data.text)) }
+    const m = new Map(); vs.filter(isFinite).forEach(v => m.set(v, (m.get(v) || 0) + 1)); const top = [...m.entries()].sort((a, b) => b[1] - a[1]);
+    return { valor: top.length && top[0][1] > vs.length / 2 ? top[0][0] : NaN, lidos: top.map(x => x[0]) };
   }
   function vota(rs) {
     const conta = (f, k) => { const m = new Map(); rs.forEach(r => { const v = f(r); if (v === "" || v == null || (typeof v === "number" && !isFinite(v))) return; const kk = k ? k(v) : v; m.set(kk, (m.get(kk) || { v, n: 0 })); m.get(kk).n++ }); return [...m.values()].sort((a, b) => b.n - a.n) };
@@ -270,12 +306,17 @@
   }
   async function read(it, reler) {
     try {
-      const w = await getWorker(); const modos = reler ? [2, 3, 1, 0] : [2, 3]; const rs = [], txt = [];
-      for (const m of modos) { const t = await ocrModo(w, it, m); txt.push(t); rs.push(analisa(t)) }
-      const ok2 = () => { const a = rs[0], b = rs[1]; return isFinite(a.valor) && a.valor === b.valor && norm(a.pagador || "") === norm(b.pagador || "") };
-      if (!reler && !ok2()) { const t = await ocrModo(w, it, 1); txt.push(t); rs.push(analisa(t)) }
-      const a = vota(rs); it.text = txt.join("\n-----\n");
-      Object.assign(it, a, { aut: it.aut, libEdit: it.libEdit }); it.codigo = it.codigo || novoCodigo();
+      it._ws = null; const w = await getWorker(); const modos = reler ? [1, 2, 3, 0] : [1, 2]; const rs = [], txt = []; let cands = [];
+      for (const m of modos) { const o = await ocrModo(w, it, m, m === 1 || (reler && m === 2)); txt.push(o.text); rs.push(analisa(o.text)); cands = cands.concat(o.cands) }
+      const a = vota(rs);
+      // valor: confirma lendo de perto o recorte do número
+      const ref = isFinite(a.valor) ? a.valor : (a.duvida ? a.duvida[0] : rs.map(r => r.valor).find(isFinite));
+      const cv = await confirmaValor(cands.filter(c => c.src === cands[0].src), ref, reler).catch(() => null);
+      if (cv && isFinite(cv.valor)) { a.valor = cv.valor; a.duvida = null }
+      else if (cv && cv.lidos.length) { a.valor = NaN; a.duvida = cv.lidos }
+      const nm = await confirmaNome(it._ws, a.pagador).catch(() => null); if (nm) a.pagador = nm;
+      it._ws = null; it.text = txt.join("\n-----\n");
+      Object.assign(it, a, { aut: it.aut }); it.codigo = it.codigo || novoCodigo();
       it.dataLida = a.data; it.pagador = a.pagador; it.valorTxt = isFinite(a.valor) ? brl(a.valor) : ""; it.forma = a.forma; it.data = a.data; it.status = "ok";
     } catch (e) { it.status = "erro"; it.err = String(e && e.message || e) }
     if (it.status === "erro") it.codigo = it.codigo || novoCodigo();
