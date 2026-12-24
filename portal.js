@@ -217,6 +217,7 @@
     <section class="pane" id="ptLanc" hidden style="margin-top:18px"><div class="pane-h"><h2>Lançamentos pelo portal</h2><span class="count" id="ptLInfo"></span></div>
       <div class="sec"><p class="hint">Toda legenda copiada ou enviada pelo portal fica registrada aqui com o código dela. Para conferir uma venda do grupo, busque o código: se ele não aparecer, a legenda não saiu do portal. Clique numa linha para ver a legenda original.</p>
         <div class="pt-row" style="margin-bottom:10px"><label class="pt-mini" style="display:grid;gap:4px">Buscar (código, vendedor, reserva, pagador)<input id="ptLBusca" class="pt-in" placeholder="ex.: BU-7K3P9X"></label><label class="pt-mini" style="display:grid;gap:4px">Dia (deixe vazio para todos)<input id="ptLDia" class="pt-in" type="date"></label></div>
+        <div class="pt-acts" style="margin-bottom:10px"><button class="btn sm" type="button" id="ptLCsv">Baixar planilha (Excel)</button><span class="pt-mini" style="align-self:center">Baixa os lançamentos que estão na lista, com o filtro de dia e busca que estiver acima.</span></div>
         <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>`;
     const p = perfil();
     $("#ptVend").value = LS.get("vend", p.nome || ""); $("#ptEq").value = LS.get("equipe", "");
@@ -468,12 +469,20 @@
   }
 
   /* ---------- lista e conferência (admins e quem autoriza) ---------- */
-  let LANC = [], lancOff = null;
+  let LANC = [], lancOff = null, LROWS = [];
+  function baixaCsv() {
+    const cols = [["Data e hora", r => fmtQuando(r.criadoEm)], ["Código", r => r.codigo], ["Vendedor", r => r.vendedor], ["Equipe", r => r.equipe], ["Venda", r => r.venda === "fisico" ? "Físico" : "Agência"], ["Agência", r => r.agencia], ["Nº da venda", r => r.numVenda], ["Reserva", r => r.reserva], ["Pagador", r => r.pagador],
+      ["Valor (R$)", r => r.valor != null ? brl(r.valor) : ""], ["Valor no comprovante", r => r.valorOriginal], ["Moeda", r => r.moeda], ["Forma", r => r.forma], ["Data do comprovante", r => r.dataComp], ["Parte", r => r.parte ? "'" + r.parte : ""], ["Autorizado por", r => r.autorizadoPor],
+      ["Vendedor preencheu", r => (r.preenchidoPeloVendedor || []).join(", ")], ["Corrigido depois", r => r.editado ? "sim" : ""], ["Legenda", r => r.legenda]];
+    const q = v => { v = String(v == null ? "" : v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v };
+    const csv = "\ufeff" + [cols.map(c => c[0]).join(";"), ...LROWS.map(r => cols.map(c => q(c[1](r))).join(";"))].join("\r\n");
+    const dia = $("#ptLDia").value || "todos"; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `lancamentos-portal-${dia}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1000);
+  }
   function buildLanc() {
     const box = $("#ptLanc"); if (!box) return; const ok = podeAutorizar(); box.hidden = !ok; if (!ok) return setTimeout(buildLanc, 3000);
     if (lancOff || !fsx()) return; { const d = new Date(); $("#ptLDia").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
     try { lancOff = fsx().collection("lancamentos").orderBy("criadoEm", "desc").limit(800).onSnapshot(s => { LANC = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())); renderLanc() }, e => { $("#ptLInfo").textContent = "Não consegui ler os lançamentos (" + (e.code || e.message || e) + ")." }) } catch (e) {}
-    $("#ptLBusca").addEventListener("input", renderLanc); $("#ptLDia").addEventListener("change", renderLanc);
+    $("#ptLBusca").addEventListener("input", renderLanc); $("#ptLCsv").addEventListener("click", baixaCsv); $("#ptLDia").addEventListener("change", renderLanc);
     $("#ptLBody").addEventListener("click", e => { const tr = e.target.closest("tr[data-c]"); if (!tr) return; const nx = tr.nextElementSibling; if (nx && nx.classList.contains("pt-lleg")) nx.hidden = !nx.hidden });
   }
   async function renderLanc() {
@@ -481,7 +490,7 @@
     let rows = LANC.filter(r => (!dia || r.dia === dia) && (!q || norm([r.codigo, r.vendedor, r.reserva, r.pagador, r.agencia, r.forma].join(" ")).includes(q)));
     const cod = $("#ptLBusca").value.trim().toUpperCase().replace(/^BU-?/, "BU-");
     if (!rows.length && /^BU-[A-Z0-9]{6}$/.test(cod)) { try { const d = await fsx().doc("lancamentos/" + cod).get(); if (d.exists) rows = [Object.assign({ codigo: d.id }, d.data())] } catch (e) {} }
-    const tot = rows.reduce((s, r) => s + (r.valor || 0), 0);
+    LROWS = rows; const tot = rows.reduce((s, r) => s + (r.valor || 0), 0);
     $("#ptLInfo").textContent = rows.length ? `${rows.length} lançamento(s) · R$ ${brl(tot)}` : (q ? "Nenhum lançamento com esse código ou nome. Legenda com código que não aparece aqui não passou pelo portal." : "Nenhum lançamento nesse dia.");
     $("#ptLBody").innerHTML = rows.map(r => `<tr data-c="${esc(r.codigo)}"><td>${esc(fmtQuando(r.criadoEm))}</td><td><b>${esc(r.codigo)}</b>${r.editado ? ' <span class="pt-mini">(editado)</span>' : ""}${r.preenchidoPeloVendedor && r.preenchidoPeloVendedor.length ? `<br><span class="pt-mini" title="Campos que a leitura não teve certeza e o vendedor escolheu ou digitou">⚠ vendedor preencheu: ${esc(r.preenchidoPeloVendedor.join(", "))}</span>` : ""}</td><td>${esc(r.vendedor)}</td><td>${r.venda === "fisico" ? "Físico" : "Agência" + (r.agencia ? " · " + esc(r.agencia) : "")}</td><td>${esc(r.reserva)}</td><td>${esc(r.pagador)}</td><td style="white-space:nowrap">${r.valor != null ? "R$ " + brl(r.valor) : esc(r.valorOriginal)}</td><td>${esc(r.forma)}</td><td>${esc(r.dataComp)}</td><td>${esc(r.parte)}</td></tr><tr class="pt-lleg" hidden><td colspan="10"><div class="pt-cap" style="margin:4px 0">${esc(r.legenda || "")}</div>${r.autorizadoPor ? `<span class="pt-mini">Comprovante de outro mês autorizado por ${esc(r.autorizadoPor)}.</span>` : ""}</td></tr>`).join("");
   }
