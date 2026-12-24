@@ -367,7 +367,7 @@
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
       const motivos = [];
       if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
-      const NOME = { pagador: "o pagador", valorTxt: "o valor", forma: "a forma de pagamento", data: "a data" };
+      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
       if (falta.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: não tive certeza ${falta.map(x => x.replace(/^o /, "do ").replace(/^a /, "da ")).join(", ")}. ${it.livre && it.livre.size ? "Escolha uma das opções no cartão ou digite nos campos em amarelo." : "Clique em <b>↻ Ler de novo</b> ou mande uma imagem mais nítida."}` });
       if (!foraDoMes(it) && it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
       if (it.tipo === "Não identificado" && !falta.length) out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira a legenda antes de postar.` });
