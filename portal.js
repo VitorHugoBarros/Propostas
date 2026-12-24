@@ -31,8 +31,9 @@
   const horaOf = t => { const m = t.match(/\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::([0-5]\d))?\b/); return m ? `${pad(m[1])}:${m[2]}` : "" };
   function txidOf(t) {
     let m = t.replace(/\s+/g, "").match(/E\d{8}[0-9A-Za-z]{20,}/); if (m) return m[0];
-    m = t.match(/(?:autentica[cç][aã]o|c[oó]digo(?:\s+de\s+\w+)?|n[º°o]\.?\s*(?:de\s+)?(?:opera[cç][aã]o|transa[cç][aã]o|autoriza[cç][aã]o|comprovante|controle)|id(?:\s+da)?\s+transa[cç][aã]o|n[uú]mero\s+de\s+opera[cç]i[oó]n|c[oó]digo\s+de\s+autorizaci[oó]n)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-./]{5,})/i);
-    if (m) return m[1];
+    m = t.match(/#?\b(C-[0-9A-Za-z]{7,})\b/); if (m && /\d/.test(m[1])) return m[1].toUpperCase();
+    const re = new RegExp(/(?:autentica[cç][aã]o|c[oó]digo(?:\s+de\s+[\wçãõáéíóúê]+)?|n[º°o]\.?\s*(?:de\s+)?(?:opera[cç][aã]o|transa[cç][aã]o|autoriza[cç][aã]o|comprovante|controle)|id(?:\s+da)?\s+transa[cç][aã]o|n[uú]mero\s+de\s+opera[cç]i[oó]n|c[oó]digo\s+de\s+autorizaci[oó]n)\s*[:\-]?\s*((?=(?:[A-Z\-./]*\d){4})[A-Z0-9][A-Z0-9\-./]{5,})/.source, "gi");
+    for (const x of t.matchAll(re)) { const v = x[1]; if ((v.match(/\d/g) || []).length >= 4) return v }
     m = t.match(/operaci[oó]n(?:\s+de\s+[A-Za-z ]{2,20}?)?\s*[:#]?\s*(\d{6,})/i); return m ? m[1] : "";
   }
   const LABELS = /^(nome|name|cpf|cnpj|cpf\/cnpj|institui|banco|ag[eê]ncia|conta|chave|tipo|valor|data|hora|descri|dados|para|de|origem|destino|origen|pagador|recebedor|favorecido|quem|id|c[oó]digo|autentic|comprovante|transfer|pix|ted|cuit|cuil|cvu|cbu|alias)\b/i;
@@ -473,8 +474,9 @@
     if (!fsx()) return; const achou = [];
     try {
       const col = fsx().collection("lancamentos");
-      const qs = [col.where("hash", "==", it.hash).limit(5).get()]; if (it.txid && it.txid.length >= 8) qs.push(col.where("txid", "==", it.txid).limit(5).get());
-      for (const snap of await Promise.all(qs)) snap.docs.forEach(d => { const v = d.data(); if (d.id !== it.codigo && (v.hash === it.hash || (it.txid && v.txid === it.txid))) achou.push(Object.assign({ codigo: d.id }, v)) });
+      const qs = [col.where("hash", "==", it.hash).limit(5).get()]; if (it.txid && it.txid.length >= 8 && (it.txid.match(/\d/g) || []).length >= 4) qs.push(col.where("txid", "==", it.txid).limit(5).get());
+      for (const snap of await Promise.all(qs)) snap.docs.forEach(d => { const v = d.data(); const mesmoValor = () => { const vr = valorReais(it); return v.valor == null || !isFinite(vr) || Math.abs(v.valor - vr) < 0.01 };
+        if (d.id !== it.codigo && (v.hash === it.hash || (it.txid && v.txid === it.txid && /\d{4}/.test(it.txid.replace(/\D/g, "")) && mesmoValor()))) achou.push(Object.assign({ codigo: d.id }, v)) });
     } catch (e) { it.jaErr = String(e.code || e.message || e); return }
     if (achou.length) { achou.sort((a, b) => String(a.criadoEm).localeCompare(String(b.criadoEm))); const j = achou[0]; it.ja = { codigo: j.codigo, uid: j.uid, vendedor: j.vendedor, reserva: j.reserva, quando: fmtQuando(j.criadoEm) }; render() }
   }
