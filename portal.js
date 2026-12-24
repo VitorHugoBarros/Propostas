@@ -181,6 +181,8 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-list .pt-cap,#ptList .pt-cap{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
+      .pt-nocopy{font-size:12px;color:#cf1322;font-weight:600;margin:-4px 0 6px}
       .pt-lix{font:inherit;font-size:14px;background:none;border:1px solid transparent;border-radius:6px;padding:2px 6px;cursor:pointer;white-space:nowrap}.pt-lix:hover{border-color:var(--rule)}.pt-lix.on{font-size:12px;font-weight:600;color:#fff;background:#cf1322;border-color:#cf1322}
       .pt-com{display:grid;gap:6px}.pt-chk{display:flex!important;gap:6px;align-items:center;color:var(--ink)!important}.pt-chk input{width:auto!important}
       .pt-f input[readonly]{background:var(--surface-2)}
@@ -248,6 +250,14 @@
     $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(s => $(s).value = ""); Object.assign(P, { reserva: "", agencia: "", num: "", cot: "", aereo: "nao", com: "", comMesmo: false }); $("#ptAer").value = "nao"; $("#ptCom").value = ""; $("#ptComM").checked = false; render() });
     $("#ptUpd").addEventListener("click", e => { ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(sel => { const el = $(sel); const k = { "#ptRes": "reserva", "#ptAg": "agencia", "#ptNum": "num", "#ptCot": "cot" }[sel]; P[k] = el.value }); P.aereo = $("#ptAer").value; LS.set("vend", $("#ptVend").value); LS.set("equipe", $("#ptEq").value); render(); const b = e.currentTarget, o = b.textContent; b.textContent = "Legendas atualizadas ✓"; setTimeout(() => b.textContent = o, 1500) });
     $("#ptList").addEventListener("input", onCardInput);
+    // a legenda só sai pelo botão (é ele que registra o código)
+    const nega = e => { const cap = e.target.closest && e.target.closest("#ptList .pt-cap"); const sel = window.getSelection && String(window.getSelection()); const dentro = cap || (sel && [...document.querySelectorAll("#ptList .pt-cap")].some(c => { const r = window.getSelection().rangeCount && window.getSelection().getRangeAt(0); return r && c.contains(r.commonAncestorContainer) }));
+      if (!dentro) return; e.preventDefault(); const c = cap || $("#ptList .pt-cap"); const card = c && c.closest(".pt-card"); if (card && !card.querySelector(".pt-nocopy")) { const m = document.createElement("p"); m.className = "pt-nocopy"; m.textContent = "Use o botão Copiar legenda (ou Enviar com a imagem): é ele que registra o código da venda."; c.after(m); setTimeout(() => m.remove(), 4000) } };
+    ["copy", "cut"].forEach(t => document.addEventListener(t, nega, true));
+    $("#ptList").addEventListener("contextmenu", e => { if (e.target.closest(".pt-cap")) nega(e) });
+    $("#ptList").addEventListener("mousedown", e => { if (e.target.closest(".pt-cap")) nega({ target: e.target, preventDefault() {} }) });
+    $("#ptList").addEventListener("touchstart", e => { if (e.target.closest(".pt-cap")) nega({ target: e.target, preventDefault() {} }) }, { passive: true });
+    $("#ptList").addEventListener("selectstart", e => { const t = e.target.nodeType === 3 ? e.target.parentNode : e.target; if (t && t.closest && t.closest(".pt-cap")) nega({ target: t, preventDefault: () => e.preventDefault() }) });
     $("#ptList").addEventListener("click", onCardClick);
     $("#ptTop").addEventListener("change", e => { const c = e.target.closest("[data-ok]"); if (!c) return; const [k, id] = c.dataset.ok.split(":"); P.items.filter(i => String(i.id) === id || k === "dup").forEach(i => { if (k === "conta" && String(i.id) === id) i.contaOk = c.checked; if (k === "dup" && i.dupKey === id) i.dupOk = c.checked }); render() });
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-copyall]"); if (b) { copyText(caps().map((c, i) => `— LEGENDA DA IMAGEM ${i + 1} —\n${c}`).join("\n\n"), b); registra(P.items.filter(i => i.status !== "lendo")) } });
