@@ -179,6 +179,7 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-clear{font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;border:0;background:#cf1322;color:#fff;cursor:pointer;white-space:nowrap}.pt-clear:hover{background:#a8071a}
       .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
       .pt-chip{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid #d48806;background:transparent;color:var(--ink);cursor:pointer}.pt-chip.on{background:#d48806;color:#fff}
       .pt-fields input[readonly]{background:var(--surface-2);color:var(--ink);cursor:default;border-style:dashed}
@@ -207,11 +208,11 @@
           <label id="ptCotL" hidden>Cotação do peso (pesos por R$ 1)<input id="ptCot" inputmode="decimal" placeholder="ex.: 260"></label></div>
           <div class="pt-drop" id="ptDrop" tabindex="0" role="button" aria-label="Adicionar comprovantes"><b>＋ Adicionar comprovantes</b><br><span class="pt-mini">Clique, arraste as imagens ou PDFs aqui, ou cole (Ctrl+V). Um comprovante por imagem, na ordem das partes.</span></div>
           <input type="file" id="ptFile" accept="image/*,application/pdf" multiple hidden>
-          <div class="pt-acts"><button class="btn sm" type="button" id="ptUpd">↻ Atualizar legendas</button><button class="btn sm ghost" type="button" id="ptClear">Nova venda (limpar)</button></div>
+          <div class="pt-acts"><button class="btn sm" type="button" id="ptUpd">↻ Atualizar legendas</button></div>
           <div id="ptAutBox" class="pt-autbox" hidden><b>Autorizar comprovante de outro mês</b><span class="pt-mini">Quando um vendedor pedir, gere um código e mande para ele. Cada código libera 1 comprovante e vence em 2 horas.</span><button class="btn sm" type="button" id="ptAutGen">Gerar código</button><div id="ptAutCod" class="pt-autcod" hidden></div><span class="pt-mini" id="ptAutSt"></span></div>
           <p class="pt-mini" style="margin:0">Mudou algum dado acima? As legendas já se atualizam sozinhas, sem precisar mandar os comprovantes de novo. O botão ↻ força a atualização.</p>
         </div></section>
-      <section class="pane"><div class="pane-h"><h2>Legendas</h2><span class="count" id="ptCount"></span></div>
+      <section class="pane"><div class="pane-h"><h2>Legendas</h2><span style="display:flex;gap:12px;align-items:center"><span class="count" id="ptCount"></span><button type="button" id="ptClear" class="pt-clear">Nova venda (limpar)</button></span></div>
         <div class="sec"><div id="ptTop"></div><div id="ptList"><p class="hint">Os comprovantes que você adicionar aparecem aqui, com a legenda pronta para copiar.</p></div></div></section>
     </div>
     <section class="pane" id="ptLanc" hidden style="margin-top:18px"><div class="pane-h"><h2>Lançamentos pelo portal</h2><span class="count" id="ptLInfo"></span></div>
