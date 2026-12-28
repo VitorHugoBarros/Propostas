@@ -187,6 +187,10 @@
       .pt-msg.w{background:#fff7e6;border:1px solid #ffd591;color:#874d00}.pt-msg.x{background:#fff1f0;border:1px solid #ffa39e;color:#a8071a}
       .pt-msg label{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600}
       .pt-blk{opacity:.55}
+      .pt-sub{display:flex;gap:6px;margin:0 0 16px;border-bottom:1px solid var(--rule);padding-bottom:8px}
+      .pt-sub button{font:inherit;font-size:15px;padding:7px 14px;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+      .pt-sub button[aria-selected="true"]{background:var(--surface-2);color:var(--ink);font-weight:600}
+      .pt-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#cf1322;color:#fff;font-size:12px;font-weight:700}
       .pt-nova{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99;background:#1f2a36;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;font-size:14px}
       .pt-list .pt-cap,#ptList .pt-cap{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
       .pt-nocopy{font-size:12px;color:#cf1322;font-weight:600;margin:-4px 0 6px}
@@ -209,6 +213,8 @@
       .pt-mini{font-size:12px;color:var(--muted)}
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pt-fields input.vf{background:#3a2a05}:root:not([data-theme="light"]) .pt-msg.w{background:#2b2111;color:#ffd591}:root:not([data-theme="light"]) .pt-msg.x{background:#2a1215;color:#ffa39e}}
     </style>
+    <nav class="pt-sub" role="tablist"><button type="button" role="tab" data-sub="vendas" aria-selected="true">Lançar vendas</button><button type="button" role="tab" data-sub="postits" aria-selected="false">Post-its <span class="pt-badge" id="ptPostBadge" hidden></span></button></nav>
+    <div id="ptVendasWrap">
     <div class="pt-grid">
       <section class="pane"><div class="pane-h"><h2>Lançar vendas</h2></div>
         <div class="sec pt-f">
@@ -237,7 +243,9 @@
         <div class="pt-row" style="margin-bottom:10px"><label class="pt-mini" style="display:grid;gap:4px">Buscar (código, vendedor, reserva, pagador)<input id="ptLBusca" class="pt-in" placeholder="ex.: BU-7K3P9X"></label><label class="pt-mini" style="display:grid;gap:4px">Dia (deixe vazio para todos)<input id="ptLDia" class="pt-in" type="date"></label></div>
         <div class="pt-acts" style="margin-bottom:10px"><button class="btn sm" type="button" id="ptLCsv">Baixar planilha (Excel)</button><span class="pt-mini" style="align-self:center">Baixa os lançamentos que estão na lista, com o filtro de dia e busca que estiver acima.</span><button class="btn sm ghost danger" type="button" id="ptZerar" hidden style="margin-left:auto">Zerar todos os lançamentos</button></div>
         <div id="ptZBox" class="pt-msg x" hidden></div>
-        <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th><th></th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>`;
+        <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th><th></th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>
+    </div>
+    <div id="ptPostWrap" hidden></div>`;
     const p = perfil();
     $("#ptVend").value = LS.get("vend", p.nome || ""); $("#ptEq").value = LS.get("equipe", "");
     const bindIn = (id, key, ls) => { const el = $(id); el.addEventListener("input", () => { P[key] = el.value; if (ls) LS.set(ls, el.value); render() }) };
@@ -274,6 +282,8 @@
     $("#ptTop").addEventListener("input", e => { const c = e.target.closest("[data-autcod]"); if (!c) return; const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) it.autTxt = c.value });
     $("#ptTop").addEventListener("keydown", e => { const c = e.target.closest("[data-autcod]"); if (c && e.key === "Enter") { const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) usarCodigo(it) } });
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-autok]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.autok); if (it) { b.disabled = true; b.textContent = "Conferindo…"; usarCodigo(it) } });
+    v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; if (window.__postitsShow) window.__postitsShow(b.dataset.sub === "postits") });
+    if (window.__postitsInit) window.__postitsInit();
     syncTipo(); fillAgencias(); buildAut(); buildLanc(); render();
   }
   function fillAgencias() { try { const L = window.__LIVE && window.__LIVE.agencias || []; $("#ptAgList").innerHTML = L.map(a => `<option value="${esc(a.nome)}">`).join("") } catch (e) {} setTimeout(fillAgencias, 15000) }
