@@ -395,9 +395,9 @@
       if (P.aereo === "sim") { const ae = parseNum(it.aereo); if (it.aereo === "" || !isFinite(ae)) out.block.push({ t: `Informe o aéreo do comprovante ${idx(it)} (${it.pagador || "?"} – R$ ${isFinite(valorReais(it)) ? brl(valorReais(it)) : "?"}). Sem aéreo, coloque 0.` }); else if (ae > valorReais(it) + 0.001) out.block.push({ t: `O aéreo do comprovante ${idx(it)} é maior que o valor dele. Confira.` }) }
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
       const motivos = [];
-      if (it.contaTipo && it.conta !== true && !it.aut) motivos.push(`o recebedor não é a conta da empresa (${it.contaTipo === "AR" ? "tem que ser Mario Sergio Alves Correa de Barros ou Brasileiros" : "tem que ser a Brasileiros na Neve, CNPJ 65.353.698/0001-74, Safra ag. 0211 c/c 133001"}). Se o dinheiro caiu em outra conta, <b>não lance e fale com o financeiro</b>`);
+      if (contaRuim(it) && !it.aut) motivos.push(`o recebedor não é a conta da empresa (${it.contaTipo === "AR" ? "tem que ser Mario Sergio Alves Correa de Barros ou Brasileiros" : "tem que ser a Brasileiros na Neve, CNPJ 65.353.698/0001-74, Safra ag. 0211 c/c 133001"}). Se o dinheiro caiu em outra conta, <b>não lance e fale com o financeiro</b>`);
       if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
-      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
+      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> ${contaRuim(it) ? "para o <b>Vitor Barros</b>" : "a quem pode autorizar"} e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
       if (falta.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: não tive certeza ${falta.map(x => x.replace(/^o /, "do ").replace(/^a /, "da ")).join(", ")}. ${it.livre && it.livre.size ? "Escolha uma das opções no cartão ou digite nos campos em amarelo." : "Clique em <b>↻ Ler de novo</b> ou mande uma imagem mais nítida."}` });
       if (!foraDoMes(it) && it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
       if (it.tipo === "Não identificado" && !falta.length) out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira a legenda antes de postar.` });
@@ -429,6 +429,7 @@
   const mesAtual = () => { const d = new Date(); return `${pad(d.getMonth() + 1)}/${d.getFullYear()}` };
   const foraDoMes = it => { if (it.status !== "ok") return false; const ds = [it.dataLida, it.data].filter(Boolean); return ds.some(d => d.slice(3) !== mesAtual()) };
   const editavel = it => podeAutorizar();
+  const contaRuim = it => !!(it.contaTipo && it.conta !== true);
   const podeEditar = (it, f) => podeAutorizar() || !!(it.livre && it.livre.has(f));
   const podeAutorizar = () => { const p = perfil(); return !!(p.admin || p.master || p.autoriza) };
   const fsx = () => window.firebase && firebase.firestore();
@@ -441,7 +442,7 @@
       const ref = fsx().doc("autorizacoes/" + cod);
       try {
         const ex = await ref.get(); if (ex.exists && !(ex.data().usado) && ex.data().validoAte > Date.now()) continue;
-        await ref.set({ criadoPor: uid(), criadoNome: perfil().nome || "", criadoEm: new Date().toISOString(), validoAte: Date.now() + VALIDADE_H * 3600e3, usado: false });
+        await ref.set({ criadoPor: uid(), criadoNome: perfil().nome || "", master: !!perfil().master, criadoEm: new Date().toISOString(), validoAte: Date.now() + VALIDADE_H * 3600e3, usado: false });
         $("#ptAutCod").textContent = cod; $("#ptAutCod").hidden = false;
         st.textContent = `Mande este código para o vendedor. Vale para 1 comprovante, por ${VALIDADE_H} horas.`;
         try { if (gerarCodigo.off) gerarCodigo.off(); gerarCodigo.off = ref.onSnapshot(d => { const v = d.data(); if (v && v.usado) st.textContent = `✓ Usado por ${v.usadoNome || "?"} — reserva ${v.reserva || "?"}, ${v.valor || "?"}, comprovante de ${v.dataComp || "?"}.` }) } catch (e) {}
@@ -457,6 +458,7 @@
       if (!v) it.autErr = "Código inválido.";
       else if (v.usado) it.autErr = "Este código já foi usado.";
       else if (!(v.validoAte > Date.now())) it.autErr = "Este código venceu. Peça outro.";
+      else if (contaRuim(it) && !v.master) it.autErr = "Comprovante em outra conta só é liberado com código gerado pelo Vitor Barros.";
       else {
         const vr = valorReais(it);
         await ref.update({ usado: true, usadoPor: uid(), usadoNome: $("#ptVend").value.trim(), usadoEm: new Date().toISOString(), reserva: P.reserva.trim(), pagador: it.pagador || "", valor: isFinite(vr) ? "R$ " + brl(vr) : it.valorTxt || "", dataComp: it.dataLida || it.data || "" });
