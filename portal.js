@@ -120,7 +120,7 @@
       r.valor = labeled(/^\s*valor\b|valor\s+(do\s+)?(pix|pagamento|transfer|enviado|total)|total|quantia/i); if (!isFinite(r.valor) && br.length) r.valor = br[0].v;
       r.conta = empresaRecebe(text); return r;
     }
-    r.tipo = "Não identificado"; if (br.length) r.valor = br[0].v;
+    r.tipo = "Não identificado"; if (br.length) r.valor = br[0].v; r.conta = false; r.contaTipo = "BR";
     if (empresaRecebe(text)) { r.conta = true; r.contaTipo = "BR"; const nomes = []; for (let i = 0; i < lines.length; i++) if (/^\s*nome\b/i.test(lines[i])) { const v = valueAfter(lines, i, "nome"); if (v && !ehEmpresa(v)) nomes.push(v) } r.pagador = nomes[0] || "" }
     return r;
   }
@@ -383,9 +383,6 @@
     if (P.tipo === "agencia") { const c = comissionado(); if (!(c > 0)) out.block.push({ t: "Preencha o VALOR COMISSIONADO da venda (ou marque “É o mesmo valor dos comprovantes”)." }); else if (!P.items.some(i => i.status === "lendo") && c + 0.001 < totalComp()) out.warn.push({ t: `⚠️ O valor comissionado (R$ ${brl(c)}) é menor que a soma dos comprovantes (R$ ${brl(totalComp())}). Confira.` }) }
     if (P.tipo === "agencia" && !P.agencia.trim()) out.block.push({ t: "Preencha a AGÊNCIA." });
     if (!$("#ptVend").value.trim()) out.block.push({ t: "Preencha seu nome." });
-    for (const it of P.items) if (it.status === "ok" && it.conta === false) {
-      const ok = !!it.contaOk; (ok ? out.warn : out.block).push({ x: !ok, html: `⛔ O comprovante ${idx(it)} não parece estar em uma conta da empresa. ${it.contaTipo === "AR" ? "O destino tem que ser Mario Sergio Alves Correa de Barros ou Brasileiros." : "O recebedor tem que ser a Brasileiros na Neve (CNPJ 65.353.698/0001-74, Safra ag. 0211 c/c 133001)."} Se for mesmo outra conta, <b>não lance e fale com o financeiro</b>.<label><input type="checkbox" data-ok="conta:${it.id}"${ok ? " checked" : ""}> Conferi na imagem: o recebedor é a empresa (a leitura errou)</label>` });
-    }
     for (const [a, b] of dupGroups()) { const key = a.id + "-" + b.id; a.dupKey = b.dupKey = key; const ok = a.dupOk || b.dupOk; (ok ? out.warn : out.block).push({ x: !ok, html: `⛔ As imagens ${idx(a)} e ${idx(b)} parecem ser o mesmo comprovante. Envie cada comprovante só uma vez.<label><input type="checkbox" data-ok="dup:${key}"${ok ? " checked" : ""}> São pagamentos diferentes</label>` }) }
     for (const it of P.items) if (it.ja) {
       const j = it.ja, pode = j.uid === uid() || perfil().admin || perfil().master;
@@ -398,6 +395,7 @@
       if (P.aereo === "sim") { const ae = parseNum(it.aereo); if (it.aereo === "" || !isFinite(ae)) out.block.push({ t: `Informe o aéreo do comprovante ${idx(it)} (${it.pagador || "?"} – R$ ${isFinite(valorReais(it)) ? brl(valorReais(it)) : "?"}). Sem aéreo, coloque 0.` }); else if (ae > valorReais(it) + 0.001) out.block.push({ t: `O aéreo do comprovante ${idx(it)} é maior que o valor dele. Confira.` }) }
       const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
       const motivos = [];
+      if (it.contaTipo && it.conta !== true && !it.aut) motivos.push(`o recebedor não é a conta da empresa (${it.contaTipo === "AR" ? "tem que ser Mario Sergio Alves Correa de Barros ou Brasileiros" : "tem que ser a Brasileiros na Neve, CNPJ 65.353.698/0001-74, Safra ag. 0211 c/c 133001"}). Se o dinheiro caiu em outra conta, <b>não lance e fale com o financeiro</b>`);
       if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
       if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> a quem pode autorizar e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
       if (falta.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: não tive certeza ${falta.map(x => x.replace(/^o /, "do ").replace(/^a /, "da ")).join(", ")}. ${it.livre && it.livre.size ? "Escolha uma das opções no cartão ou digite nos campos em amarelo." : "Clique em <b>↻ Ler de novo</b> ou mande uma imagem mais nítida."}` });
