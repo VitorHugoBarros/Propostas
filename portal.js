@@ -513,10 +513,10 @@
   }
 
   /* ---------- postar no Slack (pelo n8n; a chave do Slack fica só lá) ----------
-     Liberado para todos em 29/12/2026, mas por enquanto tudo vai para o canal teste-robo.
+     Todos veem o botão, mas só o master e o perfil de teste (nome com "teste") conseguem clicar; para os outros fica travado, "em breve". Tudo vai para o canal teste-robo.
      Para mandar aos canais de venda, ajuste os canais no n8n ("PORTAL - POSTAR VENDA NO SLACK"). */
   const SLACK_URL = "https://brasileirosemushuaia.app.n8n.cloud/webhook/portal-venda-slack";
-  const podeSlack = () => true;
+  const podeSlack = () => { const p = perfil(); return !!(p.master || /\bteste\b/i.test(p.nome || "")) };
   async function postaSlack(it) {
     if (it.slack === "indo" || it.slack === "ok") return;
     it.slack = "indo"; it.slackErr = ""; render();
@@ -534,11 +534,11 @@
   // botão do topo: posta todos os comprovantes da venda, um por vez, na ordem das partes
   let slackBusy = false;
   async function postaVenda() {
-    if (slackBusy || problems().block.length || P.items.some(i => i.status === "lendo")) return;
+    if (!podeSlack() || slackBusy || problems().block.length || P.items.some(i => i.status === "lendo")) return;
     slackBusy = true; try { for (const it of P.items.slice()) { await postaSlack(it); if (it.slack !== "ok") break } } finally { slackBusy = false; render() }
   }
   function renderSlack(blocked) {
-    const b = $("#ptSlack"); if (!b) return; b.hidden = !podeSlack(); const n = P.items.length, ok = P.items.filter(i => i.slack === "ok").length, todos = n > 0 && ok === n;
+    const b = $("#ptSlack"); if (!b) return; b.hidden = false; if (!podeSlack()) { b.disabled = true; b.title = "Em breve: a venda vai direto para o Slack"; $("#ptSlackT").textContent = "Postar no Slack 🔒 em breve"; return } const n = P.items.length, ok = P.items.filter(i => i.slack === "ok").length, todos = n > 0 && ok === n;
     b.disabled = slackBusy || !n || blocked || todos || P.items.some(i => i.status === "lendo");
     b.title = !n ? "Adicione os comprovantes primeiro" : blocked ? "Resolva os avisos em vermelho primeiro" : "Posta a foto e a legenda de cada comprovante no canal da venda";
     $("#ptSlackT").textContent = slackBusy ? (n > 1 ? `Postando ${Math.min(ok + 1, n)} de ${n}…` : "Postando…") : todos ? "Postado no Slack ✓" : ok ? `Postar no Slack (faltam ${n - ok})` : "Postar no Slack";
