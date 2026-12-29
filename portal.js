@@ -168,7 +168,7 @@
      Para voltar atrás numa emergência: LIBERADO = false (só o master continua vendo). */
   let LIBERADO = true; window.PORTAL_LIBERADO = LIBERADO;
   const semSetor = () => novo() && !tiposPermitidos().length;
-  const podeCambio = () => !!perfil().master || (!!SIM && ["ushuaia", "todos"].includes(perfil().caixa)); // caixa de câmbio de Ushuaia: em teste, só o master (cambio.js)
+  const podeCambio = () => !!perfil().master || ["ushuaia", "todos"].includes(perfil().caixa); // caixa de câmbio de Ushuaia: master e quem cuida do caixa de lá (cambio.js)
   const podeCaixa = () => !!(perfil().master || (LIBERADO && perfil().caixa)); // caixa no cadastro: "ushuaia", "calafate" ou "todos" (aba Equipe, só o master marca)
   const novo = () => LIBERADO || !!perfil().master;
   const SET = () => window.SETORES || [];

@@ -1,11 +1,12 @@
 /* Portal do vendedor — aba Câmbio: o caixa de câmbio de Ushuaia (substitui a planilha diária e a mensagem do grupo).
    Quatro saldos físicos correm juntos: ARS, BRL, USD, EUR. Pix de câmbio (PIXL / PIXM) não entra no físico: só tira pesos e soma no total do Pix.
-   cambio/<id>       um movimento: iso (dia), tipo (cambio | nico | entrada | saida), ef {ARS,BRL,USD,EUR} = efeito em cada saldo. Excluir só marca "apagado".
-   cambio/<id>-FOTO  a foto grande do comprovante (sem iso, para não entrar nas consultas).
-   cambioFecha/<iso> o dia fechado: ini, fim, linhas (cópia do dia) e em. O primeiro é a abertura. O próximo dia sempre começa do "fim" do último.
+   cambioMov/<id>       um movimento: iso (dia), tipo (cambio | nico | entrada | saida), ef {ARS,BRL,USD,EUR} = efeito em cada saldo. Excluir só marca "apagado".
+   cambioMov/<id>-FOTO  a foto grande do comprovante (sem iso, para não entrar nas consultas).
+   cambioDia/<iso> o dia fechado: ini, fim, linhas (cópia do dia) e em. O primeiro é a abertura. O próximo dia sempre começa do "fim" do último.
    As vendas em dinheiro de Ushuaia aprovadas na aba Caixa entram sozinhas (coleção lancamentos, por caixaEm), depois do último fechamento.
    Reabrir um dia: o master reabre direto; os outros só com um código do master (autorizacoes/<6 números>, para: "cambio", preso ao dia, 1 uso, 2 horas).
-   EM TESTE: só o master vê (e o "Ver como" de quem cuida do caixa de Ushuaia, sem gravar). Para liberar ao Pedro, ponha LIBCAMBIO = true aqui e podeCambio() no portal.js. */
+   Quem vê: o master e quem cuida do caixa de Ushuaia (campo "caixa" no cadastro). Só o master coloca o valor inicial e gera código. Liberado em 29/12/2026.
+   Os testes de antes da liberação ficaram nas coleções antigas "cambio" e "cambioFecha", que o portal não lê mais. */
 (() => {
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -22,7 +23,7 @@
   const mais = (iso, n) => { const [a, m, d] = iso.split("-").map(Number); return isoDe(new Date(a, m - 1, d + n)) };
   const hora = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}` };
   const fsx = () => firebase.firestore(), perfil = () => simula || (window.BRUSH && window.BRUSH.perfil) || {}, uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
-  let simula = null; const LIBCAMBIO = false;
+  let simula = null; const LIBCAMBIO = true;
   const cuida = () => ["ushuaia", "todos"].includes(perfil().caixa), pode = () => !!perfil().master || (cuida() && (LIBCAMBIO || !!simula)), chefe = () => !!perfil().master;
   const soVer = () => { if (!simula) return false; aviso = "Simulação: aqui nada é gravado."; desenha(); return true };
   const SLACK_URL = "https://brasileirosemushuaia.app.n8n.cloud/webhook/portal-cambio-slack";
@@ -50,15 +51,15 @@
   const falha = e => { errLe = e.code || e.message || String(e); desenha() };
   function liga() {
     if (ligado) return; ligado = true;
-    fsx().collection("cambioFecha").orderBy("iso", "desc").limit(1).onSnapshot(s => {
+    fsx().collection("cambioDia").orderBy("iso", "desc").limit(1).onSnapshot(s => {
       const n = s.docs[0] ? Object.assign({}, s.docs[0].data()) : null, mudou = JSON.stringify(n && [n.iso, n.em]) !== JSON.stringify(ULT && [ULT.iso, ULT.em]) || ULT === undefined; ULT = n;
       if (mudou) { offs.forEach(f => f()); offs = []; MOV = []; VEN = [];
-        if (ULT) { offs.push(fsx().collection("cambio").where("iso", ">", ULT.iso).onSnapshot(q => { MOV = q.docs.map(d => Object.assign({ id: d.id }, d.data())); desenha() }, falha));
+        if (ULT) { offs.push(fsx().collection("cambioMov").where("iso", ">", ULT.iso).onSnapshot(q => { MOV = q.docs.map(d => Object.assign({ id: d.id }, d.data())); desenha() }, falha));
           offs.push(fsx().collection("lancamentos").where("caixaEm", ">", ULT.em).onSnapshot(q => { VEN = q.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(r => r.dinheiro && r.venda === "ushuaia" && ["recebido", "diferente"].includes(r.caixaStatus)); desenha() }, falha)) }
         leDia() }
       desenha() }, falha);
   }
-  async function leDia() { const d = dia(); DIAF = null; if (ULT && d <= ULT.iso) { try { const x = await fsx().doc("cambioFecha/" + d).get(); if (dia() === d) DIAF = x.exists ? x.data() : null } catch (e) { return falha(e) } } desenha() }
+  async function leDia() { const d = dia(); DIAF = null; if (ULT && d <= ULT.iso) { try { const x = await fsx().doc("cambioDia/" + d).get(); if (dia() === d) DIAF = x.exists ? x.data() : null } catch (e) { return falha(e) } } desenha() }
 
   /* ---------- foto ---------- */
   const abreImg = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src });
@@ -68,7 +69,7 @@
     try { const im = await abreImg(u); let q = .82, url = encolhe(im, 1500, q); while (url.length > 900000 && q > .3) { q -= .12; url = encolhe(im, 1300, q) } alvo.foto = url; alvo.mini = encolhe(im, 160, .6) } catch (e) { alvo.fotoErr = "Não consegui abrir essa foto. Tente em JPG ou tire de novo." }
     URL.revokeObjectURL(u); if (F === alvo) desenhaForm();
   }
-  const leFoto = async id => { const d = await fsx().doc("cambio/" + id + "-FOTO").get(), f = d.exists && d.data().foto; return /^data:image\/jpeg;base64,/.test(f || "") ? f : "" };
+  const leFoto = async id => { const d = await fsx().doc("cambioMov/" + id + "-FOTO").get(), f = d.exists && d.data().foto; return /^data:image\/jpeg;base64,/.test(f || "") ? f : "" };
   async function zoom(id) { const z = document.createElement("div"); z.className = "cx-zoom"; z.textContent = "Abrindo…"; z.onclick = () => z.remove(); document.body.appendChild(z); try { const f = await leFoto(id); if (!f) { z.textContent = "Não achei a foto."; return } z.textContent = ""; z.appendChild(Object.assign(new Image(), { src: f, alt: "Comprovante" })) } catch (e) { z.textContent = "Não consegui abrir a foto (" + (e.code || e.message || e) + ")." } }
 
   /* ---------- formulários ---------- */
@@ -125,27 +126,27 @@
     certeza = ""; salvando = true; mostraErro(); const f = F;
     try {
       const id = f.id || (f.id = Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase());
-      if (f.foto) await fsx().doc("cambio/" + id + "-FOTO").set({ uid: uid(), fotoDe: id, foto: f.foto });
-      await fsx().doc("cambio/" + id).set(Object.assign({ iso: dia(), em: new Date().toISOString(), por: perfil().nome || "?", uid: uid(), temFoto: !!f.foto, mini: f.mini || "" }, o.x));
+      if (f.foto) await fsx().doc("cambioMov/" + id + "-FOTO").set({ uid: uid(), fotoDe: id, foto: f.foto });
+      await fsx().doc("cambioMov/" + id).set(Object.assign({ iso: dia(), em: new Date().toISOString(), por: perfil().nome || "?", uid: uid(), temFoto: !!f.foto, mini: f.mini || "" }, o.x));
       if (f.t === "cambio") ultTeste[f.moeda] = f.v.cot; if (f.t === "nico") EST.forEach(m => { if (o.x.itens[m]) ultTeste["n" + m] = f.v["n" + m] }); guardaCot(); F = null;
     } catch (e) { f.err = "Não salvou: " + (e.message || e.code || e) + ". Tente de novo." }
     salvando = false; desenhaForm(); desenha();
   }
-  async function apaga(id) { if (soVer()) return; try { await fsx().doc("cambio/" + id).update({ apagado: true, apagadoPor: perfil().nome || "?", apagadoEm: new Date().toISOString() }) } catch (e) { aviso = "Não excluiu: " + (e.message || e.code || e); desenha() } }
+  async function apaga(id) { if (soVer()) return; try { await fsx().doc("cambioMov/" + id).update({ apagado: true, apagadoPor: perfil().nome || "?", apagadoEm: new Date().toISOString() }) } catch (e) { aviso = "Não excluiu: " + (e.message || e.code || e); desenha() } }
 
   /* ---------- abrir e fechar ---------- */
   async function abertura() {
     if (soVer() || !chefe()) return;
     const v = {}; for (const m of FIS) { const e = $(`[data-ab="${m}"]`), t = e.value.trim(), n = /^0+([.,]0+)?$/.test(t) ? 0 : num(t); if (!isFinite(n)) { aviso = `Preencha ${M[m].n}. Se não tem nada, coloque 0.`; return desenha() } v[m] = n }
-    aviso = ""; const iso = mais(hoje(), -1); try { await fsx().doc("cambioFecha/" + iso).set({ iso, abertura: true, fim: v, em: new Date().toISOString(), por: perfil().nome || "?", uid: uid() }) } catch (e) { aviso = "Não salvou: " + (e.message || e.code || e); desenha() }
+    aviso = ""; const iso = mais(hoje(), -1); try { await fsx().doc("cambioDia/" + iso).set({ iso, abertura: true, fim: v, em: new Date().toISOString(), por: perfil().nome || "?", uid: uid() }) } catch (e) { aviso = "Não salvou: " + (e.message || e.code || e); desenha() }
   }
   async function fecha(comDif) {
     if (soVer()) return;
     const r = retrato(); if (salvando || !r || r.fechado || r.vazio) return; if (r.antes.length) { aviso = `Feche antes o dia ${br(r.antes[0])}.`; return desenha() } if (dia() > hoje()) return;
     let fim = r.fim, dif = null, obs = ""; if (comDif) { fim = {}; dif = {}; for (const m of FIS) { const e = $(`[data-ct="${m}"]`), t = e.value.trim(), n = !t ? r.fim[m] : /^0+([.,]0+)?$/.test(t) ? 0 : num(t); if (!isFinite(n)) { aviso = `Confira o valor de ${M[m].n}.`; return desenha() } fim[m] = n; dif[m] = r2(n - r.fim[m]) } obs = $("#cbObs").value.trim(); if (!FIS.some(m => dif[m])) { aviso = "Você não mudou nenhum valor. Se bate, use o botão verde."; return desenha() } if (!obs) { aviso = "Escreva o que aconteceu com a diferença."; return desenha() } }
     salvando = true; aviso = ""; desenha(); const lim = new Date(mais(r.iso, 1) + "T00:00:00").toISOString(), ag = new Date().toISOString();
-    try { const rb = await fsx().collection("cambio").where("diaReaberto", "==", r.iso).get(), reab = rb.docs.map(d => d.data()).sort((a, b) => a.quando < b.quando ? -1 : 1).map(x => ({ por: x.por, aut: x.aut || "", quando: x.quando })); const doc = { reab, iso: r.iso, ini: r.ini, calculado: r.fim, fim, dif, obs, em: ag < lim ? ag : lim, por: perfil().nome || "?", uid: uid(), fechadoEm: ag, linhas: r.linhas.map(x => { const y = Object.assign({}, x); delete y.mini; delete y.uid; return y }) };
-      await fsx().runTransaction(async tx => { const ref = fsx().doc("cambioFecha/" + r.iso), d = await tx.get(ref); if (d.exists) throw { message: "outra pessoa já fechou este dia" }; tx.set(ref, doc) }); difer = false; slack = ""; slackErr = "" } catch (e) { aviso = "Não fechou: " + (e.message || e.code || e) }
+    try { const rb = await fsx().collection("cambioMov").where("diaReaberto", "==", r.iso).get(), reab = rb.docs.map(d => d.data()).sort((a, b) => a.quando < b.quando ? -1 : 1).map(x => ({ por: x.por, aut: x.aut || "", quando: x.quando })); const doc = { reab, iso: r.iso, ini: r.ini, calculado: r.fim, fim, dif, obs, em: ag < lim ? ag : lim, por: perfil().nome || "?", uid: uid(), fechadoEm: ag, linhas: r.linhas.map(x => { const y = Object.assign({}, x); delete y.mini; delete y.uid; return y }) };
+      await fsx().runTransaction(async tx => { const ref = fsx().doc("cambioDia/" + r.iso), d = await tx.get(ref); if (d.exists) throw { message: "outra pessoa já fechou este dia" }; tx.set(ref, doc) }); difer = false; slack = ""; slackErr = "" } catch (e) { aviso = "Não fechou: " + (e.message || e.code || e) }
     salvando = false; desenha();
   }
 /* reabrir: o master direto; os outros gastam um código do master. Tudo numa transação: ou reabre e gasta o código, ou nada */
@@ -154,10 +155,10 @@
     if (!chefe() && c.length !== 6) { codErr = "O código tem 6 números."; return desenhaSemImg() }
     try {
       await fsx().runTransaction(async tx => {
-        const rf = fsx().doc("cambioFecha/" + r.iso), ra = chefe() ? null : fsx().doc("autorizacoes/" + c), a = ra ? await tx.get(ra) : null, f = await tx.get(rf), v = a && a.exists ? a.data() : null; if (!f.exists) throw { message: "este dia já foi reaberto" };
+        const rf = fsx().doc("cambioDia/" + r.iso), ra = chefe() ? null : fsx().doc("autorizacoes/" + c), a = ra ? await tx.get(ra) : null, f = await tx.get(rf), v = a && a.exists ? a.data() : null; if (!f.exists) throw { message: "este dia já foi reaberto" };
         if (ra) { if (!v || v.para !== "cambio" || !v.master) throw { message: "código inválido" }; if (v.usado) throw { message: "este código já foi usado" }; if (!(v.validoAte > Date.now())) throw { message: "este código venceu, peça outro" }; if (v.diaCambio !== r.iso) throw { message: `este código é para o dia ${br(v.diaCambio)}` };
           tx.update(ra, { usado: true, usadoPor: uid(), usadoNome: perfil().nome || "?", usadoEm: ag }) }
-        tx.set(fsx().doc("cambio/REAB-" + r.iso + "-" + Date.parse(ag).toString(36)), { tipo: "reabriu", diaReaberto: r.iso, antes: f.data(), por: perfil().nome || "?", uid: uid(), aut: v ? v.criadoNome || "Vitor Barros" : perfil().nome || "?", codigo: ra ? c : "", quando: ag }); tx.delete(rf) });
+        tx.set(fsx().doc("cambioMov/REAB-" + r.iso + "-" + Date.parse(ag).toString(36)), { tipo: "reabriu", diaReaberto: r.iso, antes: f.data(), por: perfil().nome || "?", uid: uid(), aut: v ? v.criadoNome || "Vitor Barros" : perfil().nome || "?", codigo: ra ? c : "", quando: ag }); tx.delete(rf) });
       pedeCod = false; cod = null; slack = ""; slackErr = "" } catch (e) { codErr = "Não reabriu: " + (e.message || e.code || e) + "." }
     desenhaSemImg();
   }
@@ -226,7 +227,7 @@
   /* ---------- mês ---------- */
   async function leMes() {
     const m = $("#cbMes").value || hoje().slice(0, 7); MES = { m, carregando: true }; desenha();
-    try { const q = await fsx().collection("cambioFecha").where("iso", ">=", m + "-01").where("iso", "<=", m + "-31").get(); const ds = q.docs.map(d => d.data()).filter(d => !d.abertura), ab = {}; vivos().filter(x => x.iso.startsWith(m)).forEach(x => { (ab[x.iso] = ab[x.iso] || { iso: x.iso, linhas: [], aberto: true }).linhas.push(x) }); MES = { m, dias: ds.concat(Object.values(ab)).sort((a, b) => a.iso < b.iso ? 1 : -1) } } catch (e) { MES = { m, erro: e.code || e.message || String(e) } } desenha();
+    try { const q = await fsx().collection("cambioDia").where("iso", ">=", m + "-01").where("iso", "<=", m + "-31").get(); const ds = q.docs.map(d => d.data()).filter(d => !d.abertura), ab = {}; vivos().filter(x => x.iso.startsWith(m)).forEach(x => { (ab[x.iso] = ab[x.iso] || { iso: x.iso, linhas: [], aberto: true }).linhas.push(x) }); MES = { m, dias: ds.concat(Object.values(ab)).sort((a, b) => a.iso < b.iso ? 1 : -1) } } catch (e) { MES = { m, erro: e.code || e.message || String(e) } } desenha();
   }
   function htmlMes() {
     if (!MES || MES.carregando) return `<p class="hint">Carregando…</p>`; if (MES.erro) return `<div class="pt-msg x">Não consegui ler o mês (${esc(MES.erro)}).</div>`; const l = MES.dias.flatMap(d => d.linhas); if (!l.length) return `<p class="hint">Nada lançado neste mês.</p>`;
@@ -276,7 +277,7 @@
       .cb-im{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.cb-im:empty{display:none}.cb-im figure{margin:0;display:grid;gap:6px;justify-items:start;align-content:start}.cb-im img{width:100%;border:1px solid var(--rule);border-radius:8px}
       @media (max-width:600px){.cb-sal{grid-template-columns:1fr 1fr}.cb-m{padding:10px 12px}.cb-i{grid-template-columns:42px minmax(0,1fr) auto}.cb-ac{grid-column:2/-1}}
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cb-ok{color:#95de64}:root:not([data-theme="light"]) .cb-no,:root:not([data-theme="light"]) .cb-ob{color:#ff7875}}
-    </style><section class="pane"><div class="pane-h"><h2>Câmbio Ushuaia</h2><span class="count">🧪 em teste</span></div><div class="sec">
+    </style><section class="pane"><div class="pane-h"><h2>Câmbio Ushuaia</h2></div><div class="sec">
       <div class="cx-top"><div id="cbV" role="group" aria-label="Ver"><button type="button" data-vista="dia">Dia</button><button type="button" data-vista="mes">Mês</button></div><label id="cbDiaL">Dia<input type="date" id="cbDia" class="pt-in" value="${hoje()}" max="${hoje()}"></label><label id="cbMesL" hidden>Mês<input type="month" id="cbMes" class="pt-in" value="${hoje().slice(0, 7)}"></label></div>
       <div id="cbForm"></div><div id="cbCorpo"></div></div></section>`;
     $("#cbDia").addEventListener("change", () => { F = null; aviso = ""; difer = false; pedeCod = false; codErr = "";  slack = ""; slackErr = ""; desenhaForm(); leDia() }); $("#cbMes").addEventListener("change", leMes);
