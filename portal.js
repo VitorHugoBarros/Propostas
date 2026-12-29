@@ -168,7 +168,7 @@
      Para voltar atrás numa emergência: LIBERADO = false (só o master continua vendo). */
   let LIBERADO = true; window.PORTAL_LIBERADO = LIBERADO;
   const semSetor = () => novo() && !tiposPermitidos().length;
-  const podeCambio = () => !SIM && !!perfil().master; // caixa de câmbio de Ushuaia: em teste, só o master (cambio.js)
+  const podeCambio = () => !!perfil().master || (!!SIM && ["ushuaia", "todos"].includes(perfil().caixa)); // caixa de câmbio de Ushuaia: em teste, só o master (cambio.js)
   const podeCaixa = () => !!(perfil().master || (LIBERADO && perfil().caixa)); // caixa no cadastro: "ushuaia", "calafate" ou "todos" (aba Equipe, só o master marca)
   const novo = () => LIBERADO || !!perfil().master;
   const SET = () => window.SETORES || [];
@@ -363,7 +363,7 @@
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-autok]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.autok); if (it) { b.disabled = true; b.textContent = "Conferindo…"; usarCodigo(it) } });
     v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; $("#ptCaixaWrap").hidden = b.dataset.sub !== "caixa"; $("#ptCambioWrap").hidden = b.dataset.sub !== "cambio"; if (window.__postitsShow && !SIM) window.__postitsShow(b.dataset.sub === "postits") });
     if (window.__postitsInit && !SIM) window.__postitsInit();
-    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (podeCaixa() && window.__caixaInit) window.__caixaInit(SIM ? SIM.p : null); if (podeCambio() && window.__cambioInit) window.__cambioInit() }
+    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (podeCaixa() && window.__caixaInit) window.__caixaInit(SIM ? SIM.p : null); if (podeCambio() && window.__cambioInit) window.__cambioInit(SIM ? SIM.p : null) }
     if (SIM) { $("#ptSimSai").addEventListener("click", simSai); $("#ptPostWrap").innerHTML = `<p class="hint">Os Post-its são de cada pessoa e não aparecem aqui.</p>` }
     if (semSetor()) { const g = v.querySelector(".pt-grid"); g.style.display = "none"; g.insertAdjacentHTML("beforebegin", `<div class="pt-msg x">Nenhum setor de vendas foi liberado para você ainda. Fale com o Vitor Barros.</div>`) }
     syncTipo(); fillAgencias(); buildAut(); buildLanc(); render();
@@ -713,7 +713,7 @@
     if (cod.length !== 6) { it.autErr = "O código tem 6 números."; return render() }
     try {
       const ref = fsx().doc("autorizacoes/" + cod); const d = await ref.get(); const v = d.exists ? d.data() : null;
-      if (!v) it.autErr = "Código inválido.";
+      if (!v || v.para) it.autErr = "Código inválido.";
       else if (v.usado) it.autErr = "Este código já foi usado.";
       else if (!(v.validoAte > Date.now())) it.autErr = "Este código venceu. Peça outro.";
       else if ((LIBERADO || contaRuim(it)) && !v.master) it.autErr = LIBERADO ? "Só vale código gerado pelo Vitor Barros." : "Comprovante em outra conta só é liberado com código gerado pelo Vitor Barros.";
