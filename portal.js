@@ -5,7 +5,11 @@
   "use strict";
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const LS = { get(k, d) { try { const v = localStorage.getItem("portal." + k); return v == null ? d : v } catch (e) { return d } }, set(k, v) { try { localStorage.setItem("portal." + k, v) } catch (e) {} } };
+  /* "Ver como" (só o master, pelo botão na aba Equipe): mostra o portal como a pessoa vai ver quando LIBERADO = true. Nada é gravado. */
+  let SIM = null, simCarregando = false;
+  const simId = () => { try { return sessionStorage.getItem("verComo") || "" } catch (e) { return "" } };
+  const simSai = () => { try { sessionStorage.removeItem("verComo"); sessionStorage.setItem("voltaEquipe", "1") } catch (e) {} location.reload() };
+  const LS = { get(k, d) { if (SIM) return d; try { const v = localStorage.getItem("portal." + k); return v == null ? d : v } catch (e) { return d } }, set(k, v) { if (SIM) return; try { localStorage.setItem("portal." + k, v) } catch (e) {} } };
 
   /* ---------- números e datas ---------- */
   const brl = n => (Math.round(n * 100) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -159,10 +163,12 @@
   const totalComp = () => P.items.filter(i => i.status !== "lendo").reduce((s, i) => s + (isFinite(valorReais(i)) ? valorReais(i) : 0), 0);
   const comissionado = () => P.comMesmo ? totalComp() : parseNum(P.com);
   let seq = 0, built = false;
-  const perfil = () => (window.BRUSH && window.BRUSH.perfil) || {};
+  const perfil = () => SIM ? SIM.p : (window.BRUSH && window.BRUSH.perfil) || {};
   /* Novidades em teste (7 setores, código escondido, dinheiro e caixa): só o master vê.
      Para liberar para todos, quando o Vitor pedir: LIBERADO = true (antes, conferir as marcações na aba Equipe e as regras do Firestore para o Pedro). */
-  const LIBERADO = false; window.PORTAL_LIBERADO = LIBERADO;
+  let LIBERADO = false; window.PORTAL_LIBERADO = LIBERADO;
+  const semSetor = () => novo() && !tiposPermitidos().length;
+  const podeCaixa = () => !!(perfil().master || (LIBERADO && perfil().caixa)); // Pedro: marcar caixa = true no cadastro dele
   const novo = () => LIBERADO || !!perfil().master;
   const SET = () => window.SETORES || [];
   const nomeSetor = id => (SET().find(x => x.id === id) || {}).nome || (id === "fisico" ? "Físico" : "Agência");
@@ -198,7 +204,12 @@
   const usaMoeda = m => grupos().some(g => g.m === m);
 
   function build() {
-    if (built) return; const v = $('[data-view="portal"]'); if (!v) return; built = true;
+    if (built) return; const v = $('[data-view="portal"]'); if (!v) return;
+    if (!SIM && simId() && perfil().master) {
+      if (simCarregando) return; simCarregando = true; const id = simId();
+      fsx().doc("usuarios/" + id).get().then(d => { if (d.exists) { const u = d.data(); SIM = { id, p: Object.assign({}, u, { admin: !!u.admin, master: false, papel: u.admin ? "admin" : u.papel || "vendedor" }) }; LIBERADO = true } else sessionStorage.removeItem("verComo") }).catch(() => sessionStorage.removeItem("verComo")).then(build); return;
+    }
+    built = true;
     P.tipo = LS.get("tipo", perfil().tipo === "fisico" ? "fisico" : "agencia");
     const tps = tiposPermitidos(); if (tps.length && !tps.includes(P.tipo)) P.tipo = tps[0];
     v.innerHTML = `<style>
@@ -249,6 +260,7 @@
       /* a caixa das legendas acompanha a tela (só em tela larga, com as duas colunas lado a lado) */
       @media (min-width:901px){.pt-segue>.pane:nth-child(2){position:sticky;top:56px}.pt-segue.pt-arg>.pane:nth-child(2){max-height:calc(100vh - 68px);overflow-y:auto}.pt-segue.pt-arg>.pane:nth-child(2)>.pane-h{position:sticky;top:0;z-index:2;background:var(--surface)}}
       .pt-res summary{cursor:pointer;font-weight:600;font-size:13.5px}
+      .pt-sim{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#e6007a;color:#fff;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14px}.pt-sim button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:8px 14px;background:#fff;color:#b8005f;cursor:pointer}
       .pg-c{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.pg-c .pg-i{color:var(--ink)}.pg-c .pg-i.falta{border-color:#d48806;box-shadow:0 0 0 1px #d48806}
       .pg-a{display:flex;flex-wrap:wrap;gap:6px}.pg-a button{font:inherit;font-size:12.5px;padding:6px 10px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);cursor:pointer}.pg-a button.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}.pg-a button:hover{border-color:var(--accent)}.pg-t{font-size:15px;font-weight:700;display:flex;justify-content:space-between}
       .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
@@ -266,7 +278,8 @@
       .pt-mini{font-size:12px;color:var(--muted)}
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pt-fields input.vf{background:#3a2a05}:root:not([data-theme="light"]) .pt-msg.w{background:#2b2111;color:#ffd591}:root:not([data-theme="light"]) .pt-msg.x{background:#2a1215;color:#ffa39e}}
     </style>
-    <nav class="pt-sub" role="tablist"><button type="button" role="tab" data-sub="vendas" aria-selected="true">Lançar vendas</button><button type="button" role="tab" data-sub="postits" aria-selected="false">Post-its <span class="pt-badge" id="ptPostBadge" hidden></span></button>${novo() ? `<button type="button" role="tab" data-sub="caixa" aria-selected="false">💵 Caixa <span class="pt-badge" id="ptCaixaBadge" hidden></span></button>` : ""}</nav>
+    ${SIM ? `<div class="pt-sim"><span>👁 Você está vendo o Portal como <b>${esc(SIM.p.nome)}</b> vai ver quando você liberar. ${SIM.p.acesso === "orcamentos" ? "<b>Atenção:</b> na Equipe, essa pessoa está como “Só orçamentos”, então não entra no Portal. " : ""}Aqui nada é registrado.</span><button type="button" id="ptSimSai">Voltar para o meu ADM</button></div>` : ""}
+    <nav class="pt-sub" role="tablist"><button type="button" role="tab" data-sub="vendas" aria-selected="true">Lançar vendas</button><button type="button" role="tab" data-sub="postits" aria-selected="false">Post-its <span class="pt-badge" id="ptPostBadge" hidden></span></button>${podeCaixa() ? `<button type="button" role="tab" data-sub="caixa" aria-selected="false">💵 Caixa <span class="pt-badge" id="ptCaixaBadge" hidden></span></button>` : ""}</nav>
     <div id="ptVendasWrap">
     <div class="pt-grid${novo() ? " pt-segue" : ""}">
       <section class="pane"><div class="pane-h"><h2>Lançar vendas</h2></div>
@@ -347,9 +360,11 @@
     $("#ptTop").addEventListener("input", e => { const c = e.target.closest("[data-autcod]"); if (!c) return; const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) it.autTxt = c.value });
     $("#ptTop").addEventListener("keydown", e => { const c = e.target.closest("[data-autcod]"); if (c && e.key === "Enter") { const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) usarCodigo(it) } });
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-autok]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.autok); if (it) { b.disabled = true; b.textContent = "Conferindo…"; usarCodigo(it) } });
-    v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; $("#ptCaixaWrap").hidden = b.dataset.sub !== "caixa"; if (window.__postitsShow) window.__postitsShow(b.dataset.sub === "postits") });
-    if (window.__postitsInit) window.__postitsInit();
-    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (window.__caixaInit) window.__caixaInit() }
+    v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; $("#ptCaixaWrap").hidden = b.dataset.sub !== "caixa"; if (window.__postitsShow && !SIM) window.__postitsShow(b.dataset.sub === "postits") });
+    if (window.__postitsInit && !SIM) window.__postitsInit();
+    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (podeCaixa() && window.__caixaInit) window.__caixaInit() }
+    if (SIM) { $("#ptSimSai").addEventListener("click", simSai); $("#ptPostWrap").innerHTML = `<p class="hint">Os Post-its são de cada pessoa e não aparecem aqui.</p>` }
+    if (semSetor()) { const g = v.querySelector(".pt-grid"); g.style.display = "none"; g.insertAdjacentHTML("beforebegin", `<div class="pt-msg x">Nenhum setor de vendas foi liberado para você ainda. Fale com o Vitor Barros.</div>`) }
     syncTipo(); fillAgencias(); buildAut(); buildLanc(); render();
   }
   function fillAgencias() { try { const L = window.__LIVE && window.__LIVE.agencias || []; $("#ptAgList").innerHTML = L.map(a => `<option value="${esc(a.nome)}">`).join("") } catch (e) {} setTimeout(fillAgencias, 15000) }
@@ -491,7 +506,7 @@
       ${it.nota ? `<div class="pt-msg w" style="margin-top:0">${esc(it.nota)}</div>` : ""}
       ${cap ? `<div class="pt-cap">${esc(esconde ? cap.replace(it.codigo, "BU-●●●●●●") : cap)}</div>` : `<p class="pt-mini" style="margin:0 0 8px">${it.status === "lendo" ? "Lendo o print… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p>`}
       <div class="pt-acts">${cap ? `<button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}` : ""}<button class="btn sm ghost danger" type="button" data-del>Remover</button></div>
-      ${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : cap ? `<div class="pt-reg">🔒 O código só aparece depois que você copia ou posta a legenda. Venda sem código não é válida.</div>` : ""}${it.slackErr ? `<div class="pt-reg err">⛔ ${esc(it.slackErr)}</div>` : it.slack === "indo" ? `<div class="pt-reg">Postando no Slack…</div>` : it.slack === "ok" ? `<div class="pt-reg">✓ ${it.slackJa ? "Já estava no Slack, não postei de novo" : "Postado no Slack"}</div>` : ""}
+      ${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">${SIM ? "👁 Simulação: a venda não foi registrada." : `✓ Registrado com o código ${esc(it.codigo)}`}</div>` : cap ? `<div class="pt-reg">🔒 O código só aparece depois que você copia ou posta a legenda. Venda sem código não é válida.</div>` : ""}${it.slackErr ? `<div class="pt-reg err">⛔ ${esc(it.slackErr)}</div>` : it.slack === "indo" ? `<div class="pt-reg">Postando no Slack…</div>` : it.slack === "ok" ? `<div class="pt-reg">✓ ${it.slackJa ? "Já estava no Slack, não postei de novo" : "Postado no Slack"}</div>` : ""}
       ${fis.length ? `<div class="pt-papel">✍️ Escreva num papel <b class="c">${esc(it.codigo)}</b> e ${fis.map(g => `<b>${MOEDAS[g.m].s} ${brl(g.tot)}</b>`).join(" + ")}. Coloque o papel ao lado do dinheiro e tire uma foto só, com as notas aparecendo.<div style="display:flex;gap:12px;align-items:center;margin-top:10px">${it.mini ? `<img src="${it.mini}" alt="Foto do dinheiro" style="width:90px">` : ""}<label class="${it.mini ? "pt-link" : "pt-foto"}" style="position:relative${it.mini ? "" : ";min-height:90px"}">📷 ${it.mini ? "Trocar a foto" : "Foto do dinheiro"}<input type="file" accept="image/*" capture="environment" data-foto></label></div></div>${it.fotoErr ? `<div class="pt-reg err">⛔ ${esc(it.fotoErr)}</div>` : ""}` : ""}
       <div class="pt-h" style="margin-top:16px"><b>Print do Soft Tour</b>${it.status === "lendo" ? `<span class="pt-tag">lendo…</span>` : ""}</div><img src="${it.url}" alt="Print do Soft Tour" data-zoom style="width:100%;max-height:260px">
       ${l ? `<p class="pt-mini" style="margin:8px 0 0">${l.os || l.pax || l.total ? `Li no print: ${[l.os && "OS " + esc(l.os), l.pax && esc(l.pax), l.total && `total ${l.moeda === "ARS" ? "AR$" : l.moeda === "BRL" ? "R$" : "US$"} ${brl(l.total)}`].filter(Boolean).join(" · ")}. Confira.` : "Não consegui ler esse print. Preencha a OS e o PAX ao lado."}</p>` : ""}
@@ -674,7 +689,7 @@
   // corrigir o que a leitura trouxe e ver os lançamentos de todos: admins
   const podeCorrigir = () => { const p = perfil(); return !!(p.admin || p.master || (!LIBERADO && p.autoriza)) };
   const fsx = () => window.firebase && firebase.firestore();
-  const uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
+  const uid = () => { if (SIM) return SIM.id; try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
   const VALIDADE_H = 2;
   async function gerarCodigo() {
     const st = $("#ptAutSt"); st.textContent = "Gerando…";
@@ -693,6 +708,7 @@
   }
   async function usarCodigo(it) {
     const cod = String(it.autTxt || "").replace(/\D/g, ""); it.autErr = "";
+    if (SIM) { it.autErr = "Simulação: o código não é usado aqui."; return render() }
     if (cod.length !== 6) { it.autErr = "O código tem 6 números."; return render() }
     try {
       const ref = fsx().doc("autorizacoes/" + cod); const d = await ref.get(); const v = d.exists ? d.data() : null;
@@ -729,6 +745,7 @@
     if (achou.length) { achou.sort((a, b) => String(a.criadoEm).localeCompare(String(b.criadoEm))); const j = achou[0]; it.ja = { codigo: j.codigo, uid: j.uid, vendedor: j.vendedor, reserva: j.reserva, quando: fmtQuando(j.criadoEm) }; render() }
   }
   async function registra(list) {
+    if (SIM) { list.forEach(it => { it.salvo = true; it.regErr = "" }); return render() }
     if (arg()) return list[0] && registraArg(list[0]);
     const caps0 = caps(), all = P.items.filter(i => i.status !== "lendo"), vend = $("#ptVend").value.trim();
     await Promise.all(list.map(async it => {
@@ -902,7 +919,7 @@
         </div>`}
         ${it.livre && it.livre.size && it.status === "ok" ? [...it.livre].filter(f => !taxa() || (f !== "pagador" && f !== "forma")).map(f => { const L = { pagador: "Pagador", valorTxt: "Valor", forma: "Forma", data: "Data" }[f]; const o = (it.opc && it.opc[f]) || []; return `<div class="pt-opc"><span>${L}: não tive certeza.${o.length ? " É algum destes?" : " Digite no campo."}</span>${o.map(v => `<button type="button" class="pt-chip${String(it[f]) === String(v) ? " on" : ""}" data-opc="${f}" data-v="${esc(v)}">${f === "valorTxt" ? (isPeso(it) ? "AR$ " : "R$ ") : ""}${esc(v)}</button>`).join("")}${o.length ? `<span class="pt-mini">ou digite no campo</span>` : ""}</div>` }).join("") : ""}
         ${it.status !== "lendo" && !it.dinheiro ? `<button class="pt-link" type="button" data-reler style="margin-right:14px">↻ Ler de novo</button>` : ""}
-        ${cap ? `<div class="pt-cap">${esc(esconde ? cap.replace(it.codigo, "BU-●●●●●●") : cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : esconde ? `<div class="pt-reg">🔒 O código só aparece depois que você copia ou posta a legenda. Venda sem código não é válida.</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}${it.slackErr ? `<div class="pt-reg err">⛔ ${esc(it.slackErr)}</div>` : it.slack === "indo" ? `<div class="pt-reg">Postando no Slack…</div>` : it.slack === "ok" ? `<div class="pt-reg">✓ ${it.slackJa ? "Já estava no Slack, não postei de novo" : "Postado no Slack"}</div>` : ""}`
+        ${cap ? `<div class="pt-cap">${esc(esconde ? cap.replace(it.codigo, "BU-●●●●●●") : cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">${SIM ? "👁 Simulação: a venda não foi registrada." : `✓ Registrado com o código ${esc(it.codigo)}`}</div>` : esconde ? `<div class="pt-reg">🔒 O código só aparece depois que você copia ou posta a legenda. Venda sem código não é válida.</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}${it.slackErr ? `<div class="pt-reg err">⛔ ${esc(it.slackErr)}</div>` : it.slack === "indo" ? `<div class="pt-reg">Postando no Slack…</div>` : it.slack === "ok" ? `<div class="pt-reg">✓ ${it.slackJa ? "Já estava no Slack, não postei de novo" : "Postado no Slack"}</div>` : ""}`
           : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o comprovante… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p><div class="pt-acts"><button class="btn sm ghost" type="button" data-up>↑</button><button class="btn sm ghost" type="button" data-down>↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>`}
       </div></div>`;
     }).join("") + `<datalist id="ptFormas"><option value="PIX Safra"><option value="TED Safra"><option value="ValePay 1x"><option value="ValePay 10x"><option value="ValePay 12x"><option value="Transferência argentina"><option value="Payway 1x"><option value="Direto GTA"></datalist>`;
@@ -930,5 +947,8 @@
   window.__portalShow = build;
   window.__portalAnalisa = analisa; window.__portalPrep = upscale; window.__portalP = P; window.__portalSoft = analisaSoft; // usado nos testes
   document.addEventListener("click", e => { const b = e.target.closest('nav.tabs [data-tab="portal"]'); if (b) setTimeout(build, 0) });
-  const tryInit = () => { const v = $('[data-view="portal"]'); if (v && !v.hidden) build() }; setInterval(tryInit, 700);
+  // depois de recarregar pelo "Ver como" (ou ao voltar dele), abre a aba certa sozinho
+  let abriu = false;
+  const abreSim = () => { if (abriu || !(window.BRUSH && window.BRUSH.perfil)) return; let alvo = ""; try { if (window.BRUSH.perfil.master) alvo = simId() ? "portal" : sessionStorage.getItem("voltaEquipe") ? "equipe" : ""; sessionStorage.removeItem("voltaEquipe") } catch (e) {} abriu = true; const b = alvo && document.querySelector(`nav.tabs [data-tab="${alvo}"]`); if (b) setTimeout(() => b.click(), 300) };
+  const tryInit = () => { abreSim(); const v = $('[data-view="portal"]'); if (v && !v.hidden) build() }; setInterval(tryInit, 700);
 })();
