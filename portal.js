@@ -285,7 +285,6 @@
           <label id="ptCotL" hidden>Cotação do peso (pesos por R$ 1)<input id="ptCot" inputmode="decimal" placeholder="ex.: 260"></label></div>
           <div class="pt-drop" id="ptDrop" tabindex="0" role="button" aria-label="Adicionar comprovantes"><b id="ptDropT">＋ Adicionar comprovantes</b><br><span class="pt-mini" id="ptDropS">Clique, arraste as imagens ou PDFs aqui, ou cole (Ctrl+V). Um comprovante por imagem, na ordem das partes.</span></div>
           <input type="file" id="ptFile" accept="image/*,application/pdf" multiple hidden>
-          <button type="button" id="ptDin" class="pt-dinb" hidden>💵 Adicionar pagamento em dinheiro</button>
           
           <div id="ptAutBox" class="pt-autbox" hidden><b>Autorizar comprovante de outro mês</b><span class="pt-mini">Quando um vendedor pedir, gere um código e mande para ele. Cada código libera 1 comprovante e vence em 2 horas.</span><button class="btn sm" type="button" id="ptAutGen">Gerar código</button><div id="ptAutCod" class="pt-autcod" hidden></div><span class="pt-mini" id="ptAutSt"></span></div>
           <p class="pt-mini" style="margin:0">Mudou algum dado acima? As legendas já se atualizam sozinhas, sem precisar mandar os comprovantes de novo. O botão ↻ Atualizar legendas, ao lado de Legendas, força a atualização.</p>
@@ -342,12 +341,12 @@
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-autok]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.autok); if (it) { b.disabled = true; b.textContent = "Conferindo…"; usarCodigo(it) } });
     v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; $("#ptCaixaWrap").hidden = b.dataset.sub !== "caixa"; if (window.__postitsShow) window.__postitsShow(b.dataset.sub === "postits") });
     if (window.__postitsInit) window.__postitsInit();
-    if (novo()) { $("#ptDin").hidden = false; $("#ptDin").addEventListener("click", addDinheiro); $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) (it.soft ? fotoCaixa : fotoDinheiro)(it, f.files[0]) }); if (window.__caixaInit) window.__caixaInit() }
+    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (window.__caixaInit) window.__caixaInit() }
     syncTipo(); fillAgencias(); buildAut(); buildLanc(); render();
   }
   function fillAgencias() { try { const L = window.__LIVE && window.__LIVE.agencias || []; $("#ptAgList").innerHTML = L.map(a => `<option value="${esc(a.nome)}">`).join("") } catch (e) {} setTimeout(fillAgencias, 15000) }
   function syncTipo() { [...$("#ptTipo").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === P.tipo))); [...$("#ptTipo").children].forEach(b => b.classList.toggle("on", b.dataset.v === P.tipo)); $("#ptAgL").hidden = P.tipo !== "agencia"; $("#ptNumL").hidden = P.tipo !== "agencia"; $("#ptComL").hidden = P.tipo !== "agencia"; $("#ptEqL").hidden = P.tipo !== "fisico";
-    const a = arg(); $("#ptArg").hidden = !a; $("#ptList").closest(".pt-grid").classList.toggle("pt-arg", a); $("#ptAerL").hidden = a || adic(); $("#ptAdic").hidden = !adic(); $("#ptDin").hidden = a || !novo(); $("#ptResL").textContent = a || adic() ? "PAX (nome do passageiro)" : "Reserva (nome da reserva no sistema)";
+    const a = arg(); $("#ptArg").hidden = !a; $("#ptList").closest(".pt-grid").classList.toggle("pt-arg", a); $("#ptAerL").hidden = a || adic(); $("#ptAdic").hidden = !adic(); $("#ptResL").textContent = a || adic() ? "PAX (nome do passageiro)" : "Reserva (nome da reserva no sistema)";
     $("#ptDropT").textContent = a ? "＋ Print da venda no Soft Tour" : "＋ Adicionar comprovantes"; $("#ptDropS").textContent = a ? "Cole com Ctrl+V (Cmd+V no Mac), arraste ou clique. O portal lê a OS, o nome e o total." : "Clique, arraste as imagens ou PDFs aqui, ou cole (Ctrl+V). Um comprovante por imagem, na ordem das partes.";
     $("#ptHint").textContent = a ? "Mande o print da venda no Soft Tour e informe cada pagamento. Os comprovantes continuam só no Soft Tour. Sai uma legenda por venda." : "Mande os comprovantes da venda e o portal monta uma legenda para cada um, no padrão do grupo. A leitura é feita aqui no seu navegador: sem IA, sem limite de imagens.";
     $("#ptHint").style.order = $("#ptTipo").style.order = a ? -2 : ""; $("#ptDrop").style.order = a ? -1 : "" }
@@ -497,22 +496,8 @@
     for (const f of files) { const it = { id: ++seq, file: f, name: f.name, isPdf: f.type === "application/pdf" || /\.pdf$/i.test(f.name), url: "", status: "lendo", aereo: "", pagador: "", valorTxt: "", forma: "", data: "", tipo: "", hash: await sha(f) }; if (!it.isPdf) it.url = URL.createObjectURL(f); P.items.push(it) }
     render(); for (const it of P.items.filter(i => i.status === "lendo" && !i.busy)) { it.busy = true; read(it) }
   }
-  /* pagamento em dinheiro: a foto (notas + papel com o código) entra no lugar do comprovante */
-  function addDinheiro() {
-    const id = ++seq; P.items.push({ id, dinheiro: true, file: null, name: "dinheiro", isPdf: false, url: "", status: "ok", tipo: "Dinheiro", moeda: "BRL", forma: formaDin("BRL"), pagador: "", valorTxt: "", cot: "", aereo: "", data: hoje(), dataLida: hoje(), txid: "", hash: "sem-foto-" + id, codigo: novoCodigo() });
-    render(); const el = $(`.pt-card[data-id="${id}"] [data-f="valorTxt"]`); if (el) { el.focus({ preventScroll: true }); el.closest(".pt-card").scrollIntoView({ block: "center", behavior: "smooth" }) }
-  }
+  /* dinheiro físico só existe em Ushuaia e El Calafate (ver FORMAS_ARG e fotoCaixa) */
   function encolhe(im, lado, q) { const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, lado / Math.max(w, h)); const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); return { url: c.toDataURL("image/jpeg", q), c } }
-  async function fotoDinheiro(it, f) {
-    it.fotoErr = "";
-    try {
-      const im = await fileToImg(f); let q = .75, lado = 1280, g = encolhe(im, lado, q); while (g.url.length > 650000 && lado > 500) { lado -= 200; q = .65; g = encolhe(im, lado, q) }
-      const blob = await new Promise(ok => g.c.toBlob(ok, "image/jpeg", q)); if (it.url) URL.revokeObjectURL(it.url);
-      it.foto = g.url; it.mini = encolhe(im, 180, .6).url; it.file = new File([blob], `dinheiro-${it.codigo}.jpg`, { type: "image/jpeg" }); it.url = URL.createObjectURL(blob);
-      it.hash = await sha(f); it.fotoSalva = false; it.ja = null; it.jaOk = false; checaJaLancado(it);
-    } catch (e) { it.fotoErr = "Não consegui abrir essa foto. Tente tirar de novo ou mandar em JPG." }
-    render();
-  }
   // lê com mais de um tratamento de imagem; o valor é confirmado lendo de perto só o recorte do número (só dígitos)
   async function ocrModo(w, it, modo, comPalavras) {
     const fontes = it.isPdf ? (it._cs || (it._cs = await pdfToCanvases(it.file))) : [it._img || (it._img = await fileToImg(it.file))];
