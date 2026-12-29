@@ -522,7 +522,8 @@
     it.slack = "indo"; it.slackErr = ""; render();
     try {
       await registra([it]); if (it.regErr) throw new Error("a venda não foi registrada no portal");
-      const fd = new FormData(); fd.append("codigo", it.codigo); fd.append("token", await firebase.auth().currentUser.getIdToken()); fd.append("foto", it.file, it.file.name || "comprovante");
+      const leg = caps()[P.items.filter(i => i.status !== "lendo").indexOf(it)] || "";
+      const fd = new FormData(); fd.append("codigo", it.codigo); fd.append("legenda", leg); fd.append("venda", P.tipo); fd.append("vendedor", $("#ptVend").value.trim()); fd.append("token", await firebase.auth().currentUser.getIdToken()); fd.append("foto", it.file, it.file.name || "comprovante");
       const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 60000); let j;
       try { const resp = await fetch(SLACK_URL, { method: "POST", body: fd, signal: ctl.signal }); j = await resp.json() } finally { clearTimeout(tm) }
       if (!j || !j.ok) throw new Error((j && j.erro) || "o Slack não respondeu");
