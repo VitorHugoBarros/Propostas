@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <script>
-/* O portal mudou para propostas-brush.web.app. Quem abre o endereço antigo é levado para lá.
+/* O portal fica em portal-vendedor-brush.web.app. Quem abre um endereço antigo é levado para lá.
    Se houver uma proposta começada e não salva (fica só neste navegador), a pessoa escolhe terminar antes. */
 (function(){
-  if(location.hostname!=="vitorhugobarros.github.io")return;
-  var novo="https://propostas-brush.web.app/"+location.hash,d=null;
+  if(["vitorhugobarros.github.io","propostas-brush.web.app","propostas-brush.firebaseapp.com"].indexOf(location.hostname)<0)return;
+  var novo="https://portal-vendedor-brush.web.app/"+location.hash,d=null;
   try{d=JSON.parse(localStorage.getItem("orc-proposta-v8")||"null")}catch(e){}
   var tem=function(l){return !!(l&&l.length)};
   var aberta=d&&!d.exemplo&&!d.num&&(d.cliente||d.titulo||tem(d.itens)||tem(d.hoteis)||tem(d.combos));
