@@ -4,6 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<script>
+/* O portal mudou para propostas-brush.web.app. Quem abre o endereço antigo é levado para lá.
+   Se houver uma proposta começada e não salva (fica só neste navegador), a pessoa escolhe terminar antes. */
+(function(){
+  if(location.hostname!=="vitorhugobarros.github.io")return;
+  var novo="https://propostas-brush.web.app/"+location.hash,d=null;
+  try{d=JSON.parse(localStorage.getItem("orc-proposta-v8")||"null")}catch(e){}
+  var tem=function(l){return !!(l&&l.length)};
+  var aberta=d&&!d.exemplo&&!d.num&&(d.cliente||d.titulo||tem(d.itens)||tem(d.hoteis)||tem(d.combos));
+  if(!aberta){document.documentElement.style.visibility="hidden";location.replace(novo);return}
+  try{if(sessionStorage.getItem("ficarAntigo"))return}catch(e){}
+  document.addEventListener("DOMContentLoaded",function(){
+    var o=document.createElement("div");o.id="mudouEndereco";
+    o.style.cssText="position:fixed;inset:0;z-index:99999;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px;font-family:var(--body)";
+    o.innerHTML='<div style="max-width:430px;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:26px"><h2 style="font-family:var(--display);font-weight:400;margin:0 0 10px">O portal mudou de endereço</h2><p style="margin:0 0 18px;line-height:1.5">Você tem uma proposta começada que ainda não foi salva. Termine e salve aqui antes de ir, porque ela não aparece no endereço novo sozinha.</p><button type="button" id="meFica" style="display:block;width:100%;padding:13px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:600 16px var(--body);cursor:pointer">Terminar a proposta</button><button type="button" id="meVai" style="display:block;width:100%;margin-top:10px;padding:12px;border:1px solid var(--rule);border-radius:10px;background:none;color:inherit;font:500 15px var(--body);cursor:pointer">Não preciso dela, ir para o novo</button></div>';
+    document.body.appendChild(o);
+    document.getElementById("meFica").onclick=function(){try{sessionStorage.setItem("ficarAntigo","1")}catch(e){}o.remove()};
+    document.getElementById("meVai").onclick=function(){location.replace(novo)};
+  });
+})();
+</script>
 <title>Propostas · Brasileiros em Ushuaia</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
