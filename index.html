@@ -451,7 +451,7 @@ function openPerfil(u,primeira){let d=q$("#perfilDlg");if(!d){d=document.createE
   if(d.showModal&&!d.open)d.showModal()}
 
 /* ---- setores de venda: o que cada pessoa pode lançar no Portal (campo "vende" em usuarios) ---- */
-window.SETORES=[{id:"fisico",nome:"Físico",titulo:"VENDA FÍSICO"},{id:"agencia",nome:"Agências",titulo:"VENDA AGÊNCIA"},{id:"ushuaia",nome:"Ushuaia",titulo:"VENDA USHUAIA"},{id:"calafate",nome:"El Calafate",titulo:"VENDA EL CALAFATE"},{id:"adicionais",nome:"Adicionais",titulo:"VENDA ADICIONAIS"},{id:"taxas",nome:"Taxas",titulo:"TAXA DE EMBARQUE"},{id:"brasileiros",nome:"Brasileiros por Aí",titulo:"VENDA BRASILEIROS POR AÍ"}];
+window.SETORES=[{id:"fisico",nome:"Físico",titulo:"VENDA FÍSICO"},{id:"agencia",nome:"Agências",titulo:"VENDA AGÊNCIA"},{id:"ushuaia",nome:"Ushuaia",titulo:"VENDA USHUAIA"},{id:"calafate",nome:"El Calafate",titulo:"VENDA EL CALAFATE"},{id:"adicionais",nome:"Adicionais",titulo:"VENDA ADICIONAL"},{id:"taxas",nome:"Taxas",titulo:"TAXA DE EMBARQUE"},{id:"brasileiros",nome:"Brasileiros por Aí",titulo:"VENDA BRASILEIROS POR AÍ"}];
 /* sem marcação ainda: vale o Setor antigo. Taxas: só supervisores (e admins, que veem tudo) */
 window.setoresDe=p=>Array.isArray(p.vende)?p.vende:[p.tipo==="fisico"?"fisico":"agencia"];
 window.podeVender=(p,id)=>!!(p.master||p.admin)||(window.setoresDe(p).includes(id)&&(id!=="taxas"||p.papel==="supervisor"));
@@ -2259,7 +2259,7 @@ window.__startLive=initLive;
 })();
 </script>
 
-<script src="portal.js?v=44"></script>
+<script src="portal.js?v=45"></script>
 <script src="postits.js?v=1"></script><script src="caixa.js?v=4"></script>
 </body>
 </html>
