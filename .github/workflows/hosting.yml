@@ -1,0 +1,27 @@
+# Publica o portal no Firebase Hosting a cada mudança na main.
+# Não há senha nem chave guardada: o Google confia só neste repositório, e só na main.
+name: Publicar no Firebase Hosting
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: hosting
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: projects/1044992171527/locations/global/workloadIdentityPools/github/providers/propostas
+          service_account: publicar-portal@propostas-brush.iam.gserviceaccount.com
+      - name: Publicar
+        run: npx --yes firebase-tools@13.35.1 deploy --only hosting --project propostas-brush --non-interactive
