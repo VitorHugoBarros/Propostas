@@ -198,6 +198,7 @@
       .pt-com{display:grid;gap:6px}.pt-chk{display:flex!important;gap:6px;align-items:center;color:var(--ink)!important}.pt-chk input{width:auto!important}
       .pt-f input[readonly]{background:var(--surface-2)}
       .pt-clear{font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:8px;border:0;background:#cf1322;color:#fff;cursor:pointer;white-space:nowrap}.pt-clear:hover{background:#a8071a}
+      .pt-slack{display:inline-flex;gap:7px;align-items:center;font:inherit;font-size:13px;font-weight:700;padding:7px 14px;border-radius:8px;border:0;background:#e6007a;color:#fff;cursor:pointer;white-space:nowrap}.pt-slack[hidden]{display:none}.pt-slack:hover{background:#b8005f}.pt-slack:disabled{opacity:.5;cursor:not-allowed}
       .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
       .pt-chip{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid #d48806;background:transparent;color:var(--ink);cursor:pointer}.pt-chip.on{background:#d48806;color:#fff}
       .pt-fields input[readonly]{background:var(--surface-2);color:var(--ink);cursor:default;border-style:dashed}
@@ -235,7 +236,7 @@
           <div id="ptAutBox" class="pt-autbox" hidden><b>Autorizar comprovante de outro mês</b><span class="pt-mini">Quando um vendedor pedir, gere um código e mande para ele. Cada código libera 1 comprovante e vence em 2 horas.</span><button class="btn sm" type="button" id="ptAutGen">Gerar código</button><div id="ptAutCod" class="pt-autcod" hidden></div><span class="pt-mini" id="ptAutSt"></span></div>
           <p class="pt-mini" style="margin:0">Mudou algum dado acima? As legendas já se atualizam sozinhas, sem precisar mandar os comprovantes de novo. O botão ↻ Atualizar legendas, ao lado de Legendas, força a atualização.</p>
         </div></section>
-      <section class="pane"><div class="pane-h"><h2>Legendas</h2><span style="display:flex;gap:12px;align-items:center"><span class="count" id="ptCount"></span><button class="btn sm" type="button" id="ptUpd">↻ Atualizar legendas</button><button type="button" id="ptClear" class="pt-clear">Nova venda (limpar)</button></span></div>
+      <section class="pane"><div class="pane-h"><h2>Legendas</h2><span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 12px;align-items:center"><span class="count" id="ptCount"></span><button class="btn sm" type="button" id="ptUpd">↻ Atualizar legendas</button><button type="button" id="ptSlack" class="pt-slack" hidden><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg><span id="ptSlackT">Postar no Slack</span></button><button type="button" id="ptClear" class="pt-clear">Nova venda (limpar)</button></span></div>
         <div class="sec"><div id="ptTop"></div><div id="ptList"><p class="hint">Os comprovantes que você adicionar aparecem aqui, com a legenda pronta para copiar.</p></div></div></section>
     </div>
     <section class="pane" id="ptLanc" hidden style="margin-top:18px"><div class="pane-h"><h2>Lançamentos pelo portal</h2><span class="count" id="ptLInfo"></span></div>
@@ -262,6 +263,7 @@
     ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on") }));
     drop.addEventListener("drop", e => addFiles([...(e.dataTransfer.files || [])]));
     document.addEventListener("paste", e => { if ($('[data-view="portal"]').hidden) return; const fs = [...(e.clipboardData && e.clipboardData.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs) } });
+    $("#ptSlack").addEventListener("click", postaVenda);
     $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(s => $(s).value = ""); Object.assign(P, { reserva: "", agencia: "", num: "", cot: "", aereo: "nao", com: "", comMesmo: false }); $("#ptAer").value = "nao"; $("#ptCom").value = ""; $("#ptComM").checked = false; render() });
     $("#ptUpd").addEventListener("click", e => { ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(sel => { const el = $(sel); const k = { "#ptRes": "reserva", "#ptAg": "agencia", "#ptNum": "num", "#ptCot": "cot" }[sel]; P[k] = el.value }); P.aereo = $("#ptAer").value; LS.set("vend", $("#ptVend").value); LS.set("equipe", $("#ptEq").value); render(); const b = e.currentTarget, o = b.textContent; b.textContent = "Legendas atualizadas ✓"; setTimeout(() => b.textContent = o, 1500) });
     $("#ptList").addEventListener("input", onCardInput);
@@ -510,6 +512,37 @@
     render();
   }
 
+  /* ---------- postar no Slack (pelo n8n; a chave do Slack fica só lá) ----------
+     Em teste: o botão aparece só para o master e tudo vai para o canal teste-robo.
+     Para liberar para todos, troque podeSlack para () => true e ajuste os canais no n8n ("PORTAL - POSTAR VENDA NO SLACK"). */
+  const SLACK_URL = "https://brasileirosemushuaia.app.n8n.cloud/webhook/portal-venda-slack";
+  const podeSlack = () => !!perfil().master;
+  async function postaSlack(it) {
+    if (it.slack === "indo" || it.slack === "ok") return;
+    it.slack = "indo"; it.slackErr = ""; render();
+    try {
+      await registra([it]); if (it.regErr) throw new Error("a venda não foi registrada no portal");
+      const fd = new FormData(); fd.append("codigo", it.codigo); fd.append("token", await firebase.auth().currentUser.getIdToken()); fd.append("foto", it.file, it.file.name || "comprovante");
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 60000); let j;
+      try { const resp = await fetch(SLACK_URL, { method: "POST", body: fd, signal: ctl.signal }); j = await resp.json() } finally { clearTimeout(tm) }
+      if (!j || !j.ok) throw new Error((j && j.erro) || "o Slack não respondeu");
+      it.slack = "ok"; it.slackJa = !!j.ja;
+    } catch (e) { it.slack = ""; it.slackErr = e.name === "AbortError" || e instanceof TypeError || e instanceof SyntaxError ? "Não tive resposta do Slack. Veja no canal se a venda chegou antes de tentar de novo." : "Não postou no Slack: " + (e.message || e) }
+    render();
+  }
+  // botão do topo: posta todos os comprovantes da venda, um por vez, na ordem das partes
+  let slackBusy = false;
+  async function postaVenda() {
+    if (slackBusy || problems().block.length || P.items.some(i => i.status === "lendo")) return;
+    slackBusy = true; try { for (const it of P.items.slice()) { await postaSlack(it); if (it.slack !== "ok") break } } finally { slackBusy = false; render() }
+  }
+  function renderSlack(blocked) {
+    const b = $("#ptSlack"); if (!b) return; b.hidden = !podeSlack(); const n = P.items.length, ok = P.items.filter(i => i.slack === "ok").length, todos = n > 0 && ok === n;
+    b.disabled = slackBusy || !n || blocked || todos || P.items.some(i => i.status === "lendo");
+    b.title = !n ? "Adicione os comprovantes primeiro" : blocked ? "Resolva os avisos em vermelho primeiro" : "Posta a foto e a legenda de cada comprovante no canal da venda";
+    $("#ptSlackT").textContent = slackBusy ? (n > 1 ? `Postando ${Math.min(ok + 1, n)} de ${n}…` : "Postando…") : todos ? "Postado no Slack ✓" : ok ? `Postar no Slack (faltam ${n - ok})` : "Postar no Slack";
+  }
+
   /* ---------- lista e conferência (admins e quem autoriza) ---------- */
   let LANC = [], lancOff = null, LROWS = [];
   const podeExcluir = () => { const p = perfil(); return !!(p.master || p.admin) };
@@ -562,7 +595,7 @@
 
   /* ---------- tela ---------- */
   function render() {
-    if (!built) return; const pr = problems(); const blocked = pr.block.length > 0; const C = blocked ? [] : caps();
+    if (!built) return; const pr = problems(); const blocked = pr.block.length > 0; renderSlack(blocked); const C = blocked ? [] : caps();
     $("#ptCotL").hidden = !P.items.some(isPeso);
     { const t = totalComp(), ci = $("#ptCom"); $("#ptComT").textContent = t > 0 ? `(R$ ${brl(t)})` : ""; ci.readOnly = P.comMesmo; if (P.comMesmo) ci.value = t > 0 ? brl(t) : ""; }
     $("#ptCount").textContent = P.items.length ? `${P.items.length} comprovante(s)` : "";
@@ -586,7 +619,7 @@
         </div>
         ${it.livre && it.livre.size && it.status === "ok" ? [...it.livre].map(f => { const L = { pagador: "Pagador", valorTxt: "Valor", forma: "Forma", data: "Data" }[f]; const o = (it.opc && it.opc[f]) || []; return `<div class="pt-opc"><span>${L}: não tive certeza.${o.length ? " É algum destes?" : " Digite no campo."}</span>${o.map(v => `<button type="button" class="pt-chip${String(it[f]) === String(v) ? " on" : ""}" data-opc="${f}" data-v="${esc(v)}">${f === "valorTxt" ? (isPeso(it) ? "AR$ " : "R$ ") : ""}${esc(v)}</button>`).join("")}${o.length ? `<span class="pt-mini">ou digite no campo</span>` : ""}</div>` }).join("") : ""}
         ${it.status !== "lendo" ? `<button class="pt-link" type="button" data-reler style="margin-right:14px">↻ Ler de novo</button>` : ""}
-        ${cap ? `<div class="pt-cap">${esc(cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}`
+        ${cap ? `<div class="pt-cap">${esc(cap)}</div><div class="pt-acts"><button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}<button class="btn sm ghost" type="button" data-up title="Subir">↑</button><button class="btn sm ghost" type="button" data-down title="Descer">↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : `<div class="pt-reg pt-mini">O código é registrado quando você copia ou envia a legenda.</div>`}${it.slackErr ? `<div class="pt-reg err">⛔ ${esc(it.slackErr)}</div>` : it.slack === "indo" ? `<div class="pt-reg">Postando no Slack…</div>` : it.slack === "ok" ? `<div class="pt-reg">✓ ${it.slackJa ? "Já estava no Slack, não postei de novo" : "Postado no Slack"}</div>` : ""}`
           : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o comprovante… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p><div class="pt-acts"><button class="btn sm ghost" type="button" data-up>↑</button><button class="btn sm ghost" type="button" data-down>↓</button><button class="btn sm ghost danger" type="button" data-del>Remover</button></div>`}
       </div></div>`;
     }).join("") + `<datalist id="ptFormas"><option value="PIX Safra"><option value="TED Safra"><option value="ValePay 1x"><option value="ValePay 10x"><option value="ValePay 12x"><option value="Transferência argentina"><option value="Payway 1x"><option value="Direto GTA"></datalist>`;
