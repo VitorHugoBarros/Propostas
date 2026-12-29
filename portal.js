@@ -513,10 +513,10 @@
   }
 
   /* ---------- postar no Slack (pelo n8n; a chave do Slack fica só lá) ----------
-     Em teste: o botão aparece só para o master e tudo vai para o canal teste-robo.
+     Em teste: o botão aparece só para admins, supervisores e o perfil de teste (nome com "teste") e tudo vai para o canal teste-robo.
      Para liberar para todos, troque podeSlack para () => true e ajuste os canais no n8n ("PORTAL - POSTAR VENDA NO SLACK"). */
   const SLACK_URL = "https://brasileirosemushuaia.app.n8n.cloud/webhook/portal-venda-slack";
-  const podeSlack = () => !!perfil().master;
+  const podeSlack = () => { const p = perfil(); return !!(p.master || p.admin || p.papel === "supervisor" || /\bteste\b/i.test(p.nome || "")) };
   async function postaSlack(it) {
     if (it.slack === "indo" || it.slack === "ok") return;
     it.slack = "indo"; it.slackErr = ""; render();
