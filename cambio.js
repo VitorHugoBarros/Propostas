@@ -157,7 +157,7 @@
       await fsx().runTransaction(async tx => {
         const rf = fsx().doc("cambioDia/" + r.iso), ra = chefe() ? null : fsx().doc("autorizacoes/" + c), a = ra ? await tx.get(ra) : null, f = await tx.get(rf), v = a && a.exists ? a.data() : null; if (!f.exists) throw { message: "este dia já foi reaberto" };
         if (ra) { if (!v || v.para !== "cambio" || !v.master) throw { message: "código inválido" }; if (v.usado) throw { message: "este código já foi usado" }; if (!(v.validoAte > Date.now())) throw { message: "este código venceu, peça outro" }; if (v.diaCambio !== r.iso) throw { message: `este código é para o dia ${br(v.diaCambio)}` };
-          tx.update(ra, { usado: true, usadoPor: uid(), usadoNome: perfil().nome || "?", usadoEm: ag }) }
+          tx.update(ra, { usado: true, usadoPor: uid(), usadoNome: perfil().nome || "?", usadoEm: ag }); tx.set(fsx().doc("cambioMov/COD-" + r.iso), { codigo: c, por: perfil().nome || "?", quando: ag }) } // a regra do banco lê o código aqui para deixar reabrir
         tx.set(fsx().doc("cambioMov/REAB-" + r.iso + "-" + Date.parse(ag).toString(36)), { tipo: "reabriu", diaReaberto: r.iso, antes: f.data(), por: perfil().nome || "?", uid: uid(), aut: v ? v.criadoNome || "Vitor Barros" : perfil().nome || "?", codigo: ra ? c : "", quando: ag }); tx.delete(rf) });
       pedeCod = false; cod = null; slack = ""; slackErr = "" } catch (e) { codErr = "Não reabriu: " + (e.message || e.code || e) + "." }
     desenhaSemImg();
