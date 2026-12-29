@@ -155,7 +155,7 @@
   async function sha(f) { try { const b = await crypto.subtle.digest("SHA-256", await f.arrayBuffer()); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("") } catch (e) { return f.name + f.size } }
 
   /* ---------- estado ---------- */
-  const P = { tipo: "agencia", reserva: "", agencia: "", num: "", aereo: "nao", cot: "", com: "", comMesmo: false, os: "", rec: "", obs: "", cBRL: "", cUSD: "", cEUR: "", troco: "", trocoV: "", trocoM: "ARS", recEu: false, pags: [], items: [], outros: [] };
+  const P = { tipo: "agencia", reserva: "", agencia: "", num: "", aereo: "nao", cot: "", com: "", comMesmo: false, os: "", rec: "", obs: "", cBRL: "", cUSD: "", cEUR: "", troco: "", trocoV: "", recEu: false, pags: [], items: [], outros: [] };
   const totalComp = () => P.items.filter(i => i.status !== "lendo").reduce((s, i) => s + (isFinite(valorReais(i)) ? valorReais(i) : 0), 0);
   const comissionado = () => P.comMesmo ? totalComp() : parseNum(P.com);
   let seq = 0, built = false;
@@ -184,10 +184,10 @@
   const recebeu = () => (P.recEu ? $("#ptVend").value : P.rec).trim();
   const abriuFisico = () => P.pags.some(p => (FORMAS_ARG.find(f => f[0] === p.f) || [])[3]);
   const temFisico = () => grupos().some(g => g.fis);
-  // troco: só existe quando entrou dinheiro físico; sai do total e do caixa
-  const troco = () => { const v = parseNum(P.trocoV); return P.troco === "sim" && temFisico() && v > 0 ? { m: P.trocoM, v, ars: v * cotArg(P.trocoM) } : null };
+  // troco: sempre em pesos; só existe quando entrou dinheiro físico; sai do total e do caixa
+  const troco = () => { const v = parseNum(P.trocoV); return P.troco === "sim" && temFisico() && v > 0 ? { m: "ARS", v, ars: v } : null };
   const totalPesos = () => { const t = troco(); return soma(grupos().map(g => g.ars)) - (t ? t.ars : 0) };
-  const usaMoeda = m => grupos().some(g => g.m === m) || (P.troco === "sim" && temFisico() && parseNum(P.trocoV) !== 0 && P.trocoM === m);
+  const usaMoeda = m => grupos().some(g => g.m === m);
 
   function build() {
     if (built) return; const v = $('[data-view="portal"]'); if (!v) return; built = true;
@@ -238,6 +238,7 @@
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pt-papel{background:#162312;color:#b7eb8f;border-color:#274916}:root:not([data-theme="light"]) .pt-dinb,:root:not([data-theme="light"]) .pt-foto{color:#95de64}}
       .pg{display:grid;gap:8px;padding:12px;border:1px solid var(--rule);border-radius:10px;background:var(--surface-2)}.pg-g{display:grid;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--rule)}.pg-g>b{font-size:13.5px;display:flex;justify-content:space-between;gap:8px}.pg-g>b span{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
       .pg-v{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px}.pg-i{display:flex;align-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--surface);overflow:hidden}.pg-i span{padding-left:8px;font-size:12px;color:var(--muted)}.pg-i input{border:0!important;background:none!important;padding:8px 4px!important;flex:1;min-width:0}.pg-i input:focus{outline:none!important;box-shadow:none!important}.pg-i:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.pg-i button{border:0;background:none;color:var(--muted);cursor:pointer;padding:8px;font:inherit}.pg-m{justify-self:start;font:inherit;font-size:12.5px;background:none;border:0;padding:2px 0;color:var(--accent);cursor:pointer;text-decoration:underline}
+      .pg-c{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.pg-c .pg-i{color:var(--ink)}.pg-c .pg-i.falta{border-color:#d48806;box-shadow:0 0 0 1px #d48806}
       .pg-a{display:flex;flex-wrap:wrap;gap:6px}.pg-a button{font:inherit;font-size:12.5px;padding:6px 10px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);cursor:pointer}.pg-a button:hover{border-color:var(--accent)}.pg-t{font-size:15px;font-weight:700;display:flex;justify-content:space-between}
       .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
       .pt-chip{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;border:1px solid #d48806;background:transparent;color:var(--ink);cursor:pointer}.pt-chip.on{background:#d48806;color:#fff}
@@ -270,8 +271,8 @@
             <span class="pt-mini">Quando a agência já desconta a comissão dela, o comprovante vem menor: aqui vai o valor total que você vendeu.</span></div>
           <div id="ptArg" class="pt-com" hidden><div class="pt-row"><label>OS<input id="ptOs" inputmode="numeric" autocomplete="off" placeholder="ex.: 27545"></label></div>
             <div class="pt-com"><label>Recebido por (quem pegou o pagamento)<input id="ptRec" autocomplete="off" placeholder="nome de quem recebeu"></label><label class="pt-chk"><input type="checkbox" id="ptRecEu"> Eu mesmo</label></div>
-            <div class="pg"><b>Como o cliente pagou?</b><span class="pt-mini">Clique na forma e coloque o valor. Se passou mais de uma vez, coloque um valor em cada caixinha.</span><div id="ptPags" style="display:grid;gap:10px"></div><span id="ptTrocoN" class="pt-mini">Quando tiver dinheiro físico, aparece aqui a pergunta do troco.</span><div id="ptTroco" class="pt-row" hidden><label>Teve troco?<select id="ptTr"><option value="">escolha…</option><option value="nao">Não</option><option value="sim">Sim</option></select></label><label data-tr hidden>Valor do troco<input id="ptTrV" inputmode="decimal" autocomplete="off" placeholder="0 se não teve"></label><label data-tr hidden>Troco em<select id="ptTrM"><option value="ARS">Peso (AR$)</option><option value="BRL">Real (R$)</option><option value="USD">Dólar (US$)</option><option value="EUR">Euro (€)</option></select></label></div><div class="pg-t"><span id="ptPagL">Total</span><span id="ptPagT"></span></div></div>
-            <div class="pt-row" id="ptCots"><label data-c="BRL" hidden>Cotação do real (pesos por R$ 1)<input id="ptCBRL" inputmode="decimal" autocomplete="off" placeholder="ex.: 260"></label><label data-c="USD" hidden>Cotação do dólar (pesos por US$ 1)<input id="ptCUSD" inputmode="decimal" autocomplete="off" placeholder="ex.: 1.500"></label><label data-c="EUR" hidden>Cotação do euro (pesos por € 1)<input id="ptCEUR" inputmode="decimal" autocomplete="off" placeholder="ex.: 1.600"></label></div>
+            <div class="pg" id="ptCots"><b>Cotação do dia</b><span class="pt-mini">Quantos pesos vale 1 de cada moeda. Fica salva até você mudar.</span><div class="pg-c">${[["BRL", "Real", "R$", "260"], ["USD", "Dólar", "US$", "1.500"], ["EUR", "Euro", "€", "1.600"]].map(([m, n, sb, ex]) => `<label>${n} (${sb} 1)<span class="pg-i"><span>AR$</span><input id="ptC${m}" inputmode="decimal" autocomplete="off" placeholder="${ex}"></span></label>`).join("")}</div><span class="pt-mini" id="ptCotD"></span></div>
+            <div class="pg"><b>Como o cliente pagou?</b><span class="pt-mini">Clique na forma e coloque o valor. Se passou mais de uma vez, coloque um valor em cada caixinha.</span><div id="ptPags" style="display:grid;gap:10px"></div><span id="ptTrocoN" class="pt-mini">Quando tiver dinheiro físico, aparece aqui a pergunta do troco.</span><div id="ptTroco" class="pt-row" hidden><label>Teve troco?<select id="ptTr"><option value="">escolha…</option><option value="nao">Não</option><option value="sim">Sim</option></select></label><label data-tr hidden>Valor do troco (AR$)<input id="ptTrV" inputmode="decimal" autocomplete="off" placeholder="0 se não teve"></label></div><div class="pg-t"><span id="ptPagL">Total</span><span id="ptPagT"></span></div></div>
             <label>Obs (se tiver)<input id="ptObs" autocomplete="off"></label></div>
           <div class="pt-row" id="ptAerL"><label>Tem aéreo?<select id="ptAer"><option value="nao">Não</option><option value="sim">Sim</option></select></label>
           <label id="ptCotL" hidden>Cotação do peso (pesos por R$ 1)<input id="ptCot" inputmode="decimal" placeholder="ex.: 260"></label></div>
@@ -310,7 +311,7 @@
     drop.addEventListener("drop", e => addFiles([...(e.dataTransfer.files || [])]));
     document.addEventListener("paste", e => { if ($('[data-view="portal"]').hidden) return; const fs = [...(e.clipboardData && e.clipboardData.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs) } });
     $("#ptSlack").addEventListener("click", postaVenda);
-    $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot", "#ptOs", "#ptRec", "#ptObs"].forEach(s => $(s).value = ""); $("#ptTr").value = ""; $("#ptRecEu").checked = false; $("#ptTrV").value = ""; $("#ptTrM").value = "ARS"; Object.assign(P, { os: "", rec: "", obs: "", troco: "", trocoV: "", trocoM: "ARS", recEu: false, pags: [], reserva: "", agencia: "", num: "", cot: "", aereo: "nao", com: "", comMesmo: false }); $("#ptAer").value = "nao"; $("#ptCom").value = ""; $("#ptComM").checked = false; desenhaPags(); render() });
+    $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot", "#ptOs", "#ptRec", "#ptObs"].forEach(s => $(s).value = ""); $("#ptTr").value = ""; $("#ptRecEu").checked = false; $("#ptTrV").value = ""; Object.assign(P, { os: "", rec: "", obs: "", troco: "", trocoV: "", recEu: false, pags: [], reserva: "", agencia: "", num: "", cot: "", aereo: "nao", com: "", comMesmo: false }); $("#ptAer").value = "nao"; $("#ptCom").value = ""; $("#ptComM").checked = false; desenhaPags(); render() });
     $("#ptUpd").addEventListener("click", e => { ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(sel => { const el = $(sel); const k = { "#ptRes": "reserva", "#ptAg": "agencia", "#ptNum": "num", "#ptCot": "cot" }[sel]; P[k] = el.value }); P.aereo = $("#ptAer").value; LS.set("vend", $("#ptVend").value); LS.set("equipe", $("#ptEq").value); render(); const b = e.currentTarget, o = b.textContent; b.textContent = "Legendas atualizadas ✓"; setTimeout(() => b.textContent = o, 1500) });
     $("#ptList").addEventListener("input", onCardInput);
     // a legenda só sai pelo botão (é ele que registra o código)
@@ -346,9 +347,9 @@
   /* ---------- Argentina: print do Soft Tour + pagamentos ---------- */
   let pagSeq = 0;
   function iniciaArg() {
-    // as cotações do dia ficam guardadas neste aparelho até a virada do dia
-    let c = {}; try { c = JSON.parse(LS.get("cotarg", "{}")) } catch (e) {}
-    ["BRL", "USD", "EUR"].forEach(m => { const el = $("#ptC" + m); if (c.dia === hoje() && c[m]) P["c" + m] = el.value = c[m]; el.addEventListener("input", () => { P["c" + m] = el.value; LS.set("cotarg", JSON.stringify({ dia: hoje(), BRL: P.cBRL, USD: P.cUSD, EUR: P.cEUR })); render() }) });
+    // a cotação fica guardada neste aparelho até a pessoa mudar (não sai com "Nova venda" nem de um dia para o outro)
+    let c = {}; try { c = JSON.parse(LS.get("cotarg", "{}")) || {} } catch (e) {} P.cotDia = c.dia || "";
+    ["BRL", "USD", "EUR"].forEach(m => { const el = $("#ptC" + m); if (c[m]) P["c" + m] = el.value = c[m]; el.addEventListener("input", () => { P["c" + m] = el.value; P.cotDia = hoje(); LS.set("cotarg", JSON.stringify({ dia: P.cotDia, BRL: P.cBRL, USD: P.cUSD, EUR: P.cEUR })); render() }) });
     $("#ptOs").addEventListener("input", () => { clearTimeout(iniciaArg.t); iniciaArg.t = setTimeout(checaOS, 600) });
     const box = $("#ptPags"), foco = id => { const i = box.querySelector(`[data-pg="${id}"]`); if (i) i.focus() };
     const mais = f => { const p = { id: ++pagSeq, f, v: "" }; P.pags.push(p); desenhaPags(); render(); foco(p.id) };
@@ -356,7 +357,7 @@
     box.addEventListener("input", e => { const p = P.pags.find(p => String(p.id) === e.target.dataset.pg); if (p) { p.v = e.target.value; render() } });
     box.addEventListener("keydown", e => { if (e.key !== "Enter") return; const p = P.pags.find(p => String(p.id) === e.target.dataset.pg); if (p && parseNum(p.v) > 0) { e.preventDefault(); mais(p.f) } });
     $("#ptRecEu").addEventListener("change", e => { P.recEu = e.target.checked; if (!P.recEu) { P.rec = ""; $("#ptRec").value = "" } render(); if (!P.recEu) $("#ptRec").focus() });
-    $("#ptTr").addEventListener("change", e => { P.troco = e.target.value; render(); if (P.troco === "sim") $("#ptTrV").focus() }); $("#ptTrV").addEventListener("input", e => { P.trocoV = e.target.value; render() }); $("#ptTrM").addEventListener("change", e => { P.trocoM = e.target.value; render() });
+    $("#ptTr").addEventListener("change", e => { P.troco = e.target.value; render(); if (P.troco === "sim") $("#ptTrV").focus() }); $("#ptTrV").addEventListener("input", e => { P.trocoV = e.target.value; render() });
     desenhaPags();
   }
   // só redesenha quando entra ou sai uma caixinha (para não atrapalhar quem está digitando); os totais são atualizados no render
@@ -369,7 +370,8 @@
   function renderArg() {
     const gs = grupos(); document.querySelectorAll("[data-pgsub]").forEach(el => { const g = gs.find(g => g.f === el.dataset.pgsub); el.textContent = g ? `${MOEDAS[g.m].s} ${brl(g.tot)}` : "" });
     const t = totalPesos(); $("#ptPagT").textContent = !gs.length ? "AR$ 0,00" : isFinite(t) ? `AR$ ${brl(t)}` : "falta a cotação";
-    document.querySelectorAll("#ptCots [data-c]").forEach(l => l.hidden = !usaMoeda(l.dataset.c));
+    ["BRL", "USD", "EUR"].forEach(m => $("#ptC" + m).parentNode.classList.toggle("falta", usaMoeda(m) && !(cotArg(m) > 0)));
+    { const d = $("#ptCotD"), tem = P.cBRL || P.cUSD || P.cEUR, velha = tem && P.cotDia && P.cotDia !== hoje(); d.textContent = !tem ? "" : velha ? `⚠️ Última mudança em ${P.cotDia}. Confira se ainda vale.` : "Atualizada hoje."; d.style.color = velha ? "#d48806" : "" }
     $("#ptTroco").hidden = !abriuFisico(); $("#ptTrocoN").hidden = abriuFisico(); { const i = $("#ptRec"); i.readOnly = P.recEu; if (P.recEu) i.value = $("#ptVend").value } document.querySelectorAll("#ptTroco [data-tr]").forEach(l => l.hidden = P.troco !== "sim"); $("#ptPagL").textContent = troco() ? "Total (já sem o troco)" : "Total";
   }
   // print do Soft Tour colocado em outro setor: o portal reconhece e leva para Ushuaia ou El Calafate
@@ -432,9 +434,9 @@
     if (!it) out.block.push({ t: "Adicione o print da venda no Soft Tour." }); else if (it.status === "lendo") out.block.push({ t: "Lendo o print do Soft Tour…" });
     if (!$("#ptVend").value.trim()) out.block.push({ t: "Preencha seu nome." }); if (!P.reserva.trim()) out.block.push({ t: "Preencha o PAX (nome do passageiro)." }); if (!P.os.trim()) out.block.push({ t: "Preencha a OS." }); if (!recebeu()) out.block.push({ t: "Preencha quem recebeu o pagamento (ou marque “Eu mesmo”)." });
     if (!gs.length) out.block.push({ t: "Informe como o cliente pagou e os valores." }); else if (P.pags.some(p => p.v.trim() && !(parseNum(p.v) > 0))) out.block.push({ t: "Tem um pagamento com valor que não entendi. Confira as caixinhas." });
-    for (const m of ["BRL", "USD", "EUR"]) if (usaMoeda(m) && !(cotArg(m) > 0)) out.block.push({ t: `Tem ${gs.some(g => g.m === m) ? "pagamento" : "troco"} em ${MOEDAS[m].n}: informe a cotação (pesos por ${MOEDAS[m].s} 1).` });
+    for (const m of ["BRL", "USD", "EUR"]) if (usaMoeda(m) && !(cotArg(m) > 0)) out.block.push({ t: `Tem pagamento em ${MOEDAS[m].n}: preencha o ${MOEDAS[m].n} em “Cotação do dia”.` });
     if (temFisico() && !P.troco) out.block.push({ t: "Tem dinheiro físico: responda se teve troco." });
-    if (P.troco === "sim" && temFisico() && parseNum(P.trocoV) !== 0) { const tr = troco(), din = soma(gs.filter(g => g.fis).map(g => g.ars)); if (!tr) out.block.push({ t: "Preencha o valor do troco (0 se não teve)." }); else if (tr.ars > din + .5) out.block.push({ t: "O troco está maior que o dinheiro recebido. Confira o valor e a moeda do troco." }) }
+    if (P.troco === "sim" && temFisico() && parseNum(P.trocoV) !== 0) { const tr = troco(), din = soma(gs.filter(g => g.fis).map(g => g.ars)); if (!tr) out.block.push({ t: "Preencha o valor do troco (0 se não teve)." }); else if (tr.ars > din + .5) out.block.push({ t: "O troco está maior que o dinheiro recebido. Confira o valor." }) }
     if (it && it.status === "ok") {
       if (temFisico() && !it.foto) out.block.push({ t: "Tem dinheiro físico: tire a foto do dinheiro com o papel." }); if (temFisico() && it.fotoJa) out.block.push({ t: `Essa foto do dinheiro já foi usada no lançamento ${it.fotoJa}. Tire uma foto nova.` });
       const l = it.lido || {}; if (l.os && P.os.trim().replace(/^0+/, "") !== l.os && P.os.trim()) out.warn.push({ t: `⚠️ No print, a OS parece ser ${l.os}, e aqui está ${P.os.trim()}. Confira.` });
@@ -446,7 +448,7 @@
     if (!P.items.length || P.items[0].status === "lendo") return []; const vend = $("#ptVend").value.trim(), gs = grupos(), tr = troco(), ok = x => (x && String(x).trim()) || "[VERIFICAR]";
     const linha = g => { const s = MOEDAS[g.m].s, um = g.vs.length === 1; return `• ${g.f}${um ? "" : ` (${g.vs.length} pagamentos)`}: ${g.vs.map(v => `${s} ${brl(v)}`).join(" + ")}${um ? "" : ` = ${s} ${brl(g.tot)}`}${g.m === "ARS" ? "" : ` (AR$ ${brl(g.ars)})`}` };
     const cots = ["BRL", "USD", "EUR"].filter(usaMoeda).map(m => `${MOEDAS[m].s} 1 = AR$ ${brl(cotArg(m))}`);
-    return [[`*${(SET().find(x => x.id === P.tipo) || {}).titulo || "VENDA"}*`, `*VENDEDOR:* ${ok(vend)}`, `*PAX:* ${ok(P.reserva)}`, `*OS:* ${ok(P.os)}`, `*DATA:* ${hoje()}`, "*PAGAMENTO:*", ...gs.map(linha), ...(cots.length ? [`*COTAÇÃO:* ${cots.join(" | ")}`] : []), ...(tr ? [`*TROCO:* ${MOEDAS[tr.m].s} ${brl(tr.v)}${tr.m === "ARS" ? "" : ` (AR$ ${brl(tr.ars)})`}`] : []), `*TOTAL${tr ? " (já sem o troco)" : ""}:* AR$ ${brl(totalPesos())}`, `*RECEBIDO POR:* ${ok(recebeu())}`, ...(P.obs.trim() ? [`*OBS:* ${P.obs.trim()}`] : []), `*CÓDIGO:* ${P.items[0].codigo}`].join("\n").toLocaleUpperCase("pt-BR")];
+    return [[`*${(SET().find(x => x.id === P.tipo) || {}).titulo || "VENDA"}*`, `*VENDEDOR:* ${ok(vend)}`, `*PAX:* ${ok(P.reserva)}`, `*OS:* ${ok(P.os)}`, `*DATA:* ${hoje()}`, "*PAGAMENTO:*", ...gs.map(linha), ...(cots.length ? [`*COTAÇÃO:* ${cots.join(" | ")}`] : []), ...(tr ? [`*TROCO:* AR$ ${brl(tr.v)}`] : []), `*TOTAL${tr ? " (já sem o troco)" : ""}:* AR$ ${brl(totalPesos())}`, `*RECEBIDO POR:* ${ok(recebeu())}`, ...(P.obs.trim() ? [`*OBS:* ${P.obs.trim()}`] : []), `*CÓDIGO:* ${P.items[0].codigo}`].join("\n").toLocaleUpperCase("pt-BR")];
   }
   /* Registra a venda num documento e, se teve dinheiro físico, um documento por moeda (BU-XXXXXX-USD) e um para o troco (BU-XXXXXX-TROCO) para a aba Caixa conferir.
      Os do caixa não têm criadoEm, para não aparecerem na lista de lançamentos. */
