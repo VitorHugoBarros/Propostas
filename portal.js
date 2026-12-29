@@ -162,7 +162,7 @@
   const perfil = () => (window.BRUSH && window.BRUSH.perfil) || {};
   /* Novidades em teste (7 setores, código escondido, dinheiro e caixa): só o master vê.
      Para liberar para todos, quando o Vitor pedir: LIBERADO = true (antes, conferir as marcações na aba Equipe e as regras do Firestore para o Pedro). */
-  const LIBERADO = false;
+  const LIBERADO = false; window.PORTAL_LIBERADO = LIBERADO;
   const novo = () => LIBERADO || !!perfil().master;
   const SET = () => window.SETORES || [];
   const nomeSetor = id => (SET().find(x => x.id === id) || {}).nome || (id === "fisico" ? "Físico" : "Agência");
@@ -632,7 +632,7 @@
       const motivos = [];
       if (contaRuim(it) && !it.aut) motivos.push(`o recebedor não é a conta da empresa (${it.contaTipo === "AR" ? "tem que ser Mario Sergio Alves Correa de Barros ou Brasileiros" : "tem que ser a Brasileiros na Neve, CNPJ 65.353.698/0001-74, Safra ag. 0211 c/c 133001"}). Se o dinheiro caiu em outra conta, <b>não lance e fale com o financeiro</b>`);
       if (foraDoMes(it) && !it.aut) motivos.push(`a data (${esc(it.dataLida || it.data)}) é de fora do mês atual`);
-      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> ${contaRuim(it) ? "para o <b>Vitor Barros</b>" : "a quem pode autorizar"} e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
+      if (motivos.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: ${motivos.join("; ")}. Para lançar, peça um <b>código de autorização</b> ${LIBERADO || contaRuim(it) ? "para o <b>Vitor Barros</b>" : "a quem pode autorizar"} e digite aqui:<span class="pt-aut"><input data-autcod="${it.id}" inputmode="numeric" maxlength="20" placeholder="código de 6 números" value="${esc(it.autTxt || "")}"><button class="btn sm" type="button" data-autok="${it.id}">Liberar</button></span>${it.autErr ? `<span class="pt-autErr">${esc(it.autErr)}</span>` : ""}` });
       if (falta.length) out.block.push({ x: true, html: `⛔ Comprovante ${idx(it)}: não tive certeza ${falta.map(x => x.replace(/^o /, "do ").replace(/^a /, "da ")).join(", ")}. ${it.livre && it.livre.size ? "Escolha uma das opções no cartão ou digite nos campos em amarelo." : "Clique em <b>↻ Ler de novo</b> ou mande uma imagem mais nítida."}` });
       if (!foraDoMes(it) && it.data && it.data !== hoje()) out.warn.push({ t: `⚠️ O comprovante ${idx(it)} é de ${it.data}. As vendas devem ser lançadas no dia do pagamento.` });
       if (it.tipo === "Não identificado" && !falta.length) out.warn.push({ t: `⚠️ Não reconheci o tipo do comprovante ${idx(it)}. Confira a legenda antes de postar.` });
@@ -666,10 +666,13 @@
   /* ---------- autorização de comprovante fora do mês ---------- */
   const mesAtual = () => { const d = new Date(); return `${pad(d.getMonth() + 1)}/${d.getFullYear()}` };
   const foraDoMes = it => { if (it.status !== "ok") return false; const ds = [it.dataLida, it.data].filter(Boolean); return ds.some(d => d.slice(3) !== mesAtual()) };
-  const editavel = it => podeAutorizar();
+  const editavel = it => podeCorrigir();
   const contaRuim = it => !!(it.contaTipo && it.conta !== true);
-  const podeEditar = (it, f) => podeAutorizar() || !!(it.livre && it.livre.has(f));
-  const podeAutorizar = () => { const p = perfil(); return !!(p.admin || p.master || p.autoriza) };
+  const podeEditar = (it, f) => podeCorrigir() || !!(it.livre && it.livre.has(f));
+  // autorizar comprovante de outro mês: quando LIBERADO, só o master (Vitor Barros). Até lá, os outros continuam como antes
+  const podeAutorizar = () => { const p = perfil(); return !!(p.master || (!LIBERADO && (p.admin || p.autoriza))) };
+  // corrigir o que a leitura trouxe e ver os lançamentos de todos: admins
+  const podeCorrigir = () => { const p = perfil(); return !!(p.admin || p.master || (!LIBERADO && p.autoriza)) };
   const fsx = () => window.firebase && firebase.firestore();
   const uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
   const VALIDADE_H = 2;
@@ -696,7 +699,7 @@
       if (!v) it.autErr = "Código inválido.";
       else if (v.usado) it.autErr = "Este código já foi usado.";
       else if (!(v.validoAte > Date.now())) it.autErr = "Este código venceu. Peça outro.";
-      else if (contaRuim(it) && !v.master) it.autErr = "Comprovante em outra conta só é liberado com código gerado pelo Vitor Barros.";
+      else if ((LIBERADO || contaRuim(it)) && !v.master) it.autErr = LIBERADO ? "Só vale código gerado pelo Vitor Barros." : "Comprovante em outra conta só é liberado com código gerado pelo Vitor Barros.";
       else {
         const vr = valorReais(it);
         await ref.update({ usado: true, usadoPor: uid(), usadoNome: $("#ptVend").value.trim(), usadoEm: new Date().toISOString(), reserva: P.reserva.trim(), pagador: it.pagador || "", valor: isFinite(vr) ? "R$ " + brl(vr) : it.valorTxt || "", dataComp: it.dataLida || it.data || "" });
@@ -787,7 +790,7 @@
      O supervisor só passa a ver quando LIBERADO = true. O master pode escolher um supervisor e ver exatamente a lista dele. */
   let US = [];
   const soEquipe = () => novo() && !perfil().admin && !perfil().master && perfil().papel === "supervisor";
-  const vePortalLanc = () => LIBERADO && !perfil().admin && !perfil().master ? soEquipe() : podeAutorizar();
+  const vePortalLanc = () => LIBERADO && !perfil().admin && !perfil().master ? soEquipe() : podeCorrigir();
   const timeDe = sup => [sup, ...US.filter(u => u.sup === sup).map(u => u.id)];
   const nomeU = id => (US.find(u => u.id === id) || {}).nome || "";
   const filtroEq = () => { const v = $("#ptLSup") ? $("#ptLSup").value : ""; if (soEquipe()) return new Set(timeDe(uid())); if (!v) return null; if (v === "sem") return new Set(US.filter(u => !u.sup && !u.admin && (u.papel || "vendedor") === "vendedor").map(u => u.id)); return new Set(timeDe(v)) };
