@@ -238,6 +238,9 @@
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pt-papel{background:#162312;color:#b7eb8f;border-color:#274916}:root:not([data-theme="light"]) .pt-dinb,:root:not([data-theme="light"]) .pt-foto{color:#95de64}}
       .pg{display:grid;gap:8px;padding:12px;border:1px solid var(--rule);border-radius:10px;background:var(--surface-2)}.pg-g{display:grid;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--rule)}.pg-g>b{font-size:13.5px;display:flex;justify-content:space-between;gap:8px}.pg-g>b span{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
       .pg-v{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px}.pg-i{display:flex;align-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--surface);overflow:hidden}.pg-i span{padding-left:8px;font-size:12px;color:var(--muted)}.pg-i input{border:0!important;background:none!important;padding:8px 4px!important;flex:1;min-width:0}.pg-i input:focus{outline:none!important;box-shadow:none!important}.pg-i:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.pg-i button{border:0;background:none;color:var(--muted);cursor:pointer;padding:8px;font:inherit}.pg-m{justify-self:start;font:inherit;font-size:12.5px;background:none;border:0;padding:2px 0;color:var(--accent);cursor:pointer;text-decoration:underline}
+      /* a caixa das legendas acompanha a tela (só em tela larga, com as duas colunas lado a lado) */
+      @media (min-width:901px){.pt-segue>.pane:nth-child(2){position:sticky;top:56px}.pt-segue.pt-arg>.pane:nth-child(2){max-height:calc(100vh - 68px);overflow-y:auto}.pt-segue.pt-arg>.pane:nth-child(2)>.pane-h{position:sticky;top:0;z-index:2;background:var(--surface)}}
+      .pt-cap.previa{border-style:dashed}.pt-cap.previa i{font-style:normal;color:#d48806}
       .pg-c{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.pg-c .pg-i{color:var(--ink)}.pg-c .pg-i.falta{border-color:#d48806;box-shadow:0 0 0 1px #d48806}
       .pg-a{display:flex;flex-wrap:wrap;gap:6px}.pg-a button{font:inherit;font-size:12.5px;padding:6px 10px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);cursor:pointer}.pg-a button:hover{border-color:var(--accent)}.pg-t{font-size:15px;font-weight:700;display:flex;justify-content:space-between}
       .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
@@ -257,7 +260,7 @@
     </style>
     <nav class="pt-sub" role="tablist"><button type="button" role="tab" data-sub="vendas" aria-selected="true">Lançar vendas</button><button type="button" role="tab" data-sub="postits" aria-selected="false">Post-its <span class="pt-badge" id="ptPostBadge" hidden></span></button>${novo() ? `<button type="button" role="tab" data-sub="caixa" aria-selected="false">💵 Caixa <span class="pt-badge" id="ptCaixaBadge" hidden></span></button>` : ""}</nav>
     <div id="ptVendasWrap">
-    <div class="pt-grid">
+    <div class="pt-grid${novo() ? " pt-segue" : ""}">
       <section class="pane"><div class="pane-h"><h2>Lançar vendas</h2></div>
         <div class="sec pt-f">
           <p class="hint" id="ptHint">Mande os comprovantes da venda e o portal monta uma legenda para cada um, no padrão do grupo. A leitura é feita aqui no seu navegador: sem IA, sem limite de imagens.</p>
@@ -339,7 +342,7 @@
   }
   function fillAgencias() { try { const L = window.__LIVE && window.__LIVE.agencias || []; $("#ptAgList").innerHTML = L.map(a => `<option value="${esc(a.nome)}">`).join("") } catch (e) {} setTimeout(fillAgencias, 15000) }
   function syncTipo() { [...$("#ptTipo").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === P.tipo))); [...$("#ptTipo").children].forEach(b => b.classList.toggle("on", b.dataset.v === P.tipo)); $("#ptAgL").hidden = P.tipo !== "agencia"; $("#ptNumL").hidden = P.tipo !== "agencia"; $("#ptComL").hidden = P.tipo !== "agencia"; $("#ptEqL").hidden = P.tipo !== "fisico";
-    const a = arg(); $("#ptArg").hidden = !a; $("#ptAerL").hidden = a; $("#ptDin").hidden = a || !novo(); $("#ptResL").textContent = a ? "PAX (nome do passageiro)" : "Reserva (nome da reserva no sistema)";
+    const a = arg(); $("#ptArg").hidden = !a; $("#ptList").closest(".pt-grid").classList.toggle("pt-arg", a); $("#ptAerL").hidden = a; $("#ptDin").hidden = a || !novo(); $("#ptResL").textContent = a ? "PAX (nome do passageiro)" : "Reserva (nome da reserva no sistema)";
     $("#ptDropT").textContent = a ? "＋ Print da venda no Soft Tour" : "＋ Adicionar comprovantes"; $("#ptDropS").textContent = a ? "Cole com Ctrl+V (Cmd+V no Mac), arraste ou clique. O portal lê a OS, o nome e o total." : "Clique, arraste as imagens ou PDFs aqui, ou cole (Ctrl+V). Um comprovante por imagem, na ordem das partes.";
     $("#ptHint").textContent = a ? "Mande o print da venda no Soft Tour e informe cada pagamento. Os comprovantes continuam só no Soft Tour. Sai uma legenda por venda." : "Mande os comprovantes da venda e o portal monta uma legenda para cada um, no padrão do grupo. A leitura é feita aqui no seu navegador: sem IA, sem limite de imagens.";
     $("#ptHint").style.order = $("#ptTipo").style.order = a ? -2 : ""; $("#ptDrop").style.order = a ? -1 : "" }
@@ -444,11 +447,12 @@
     }
     return out;
   }
-  function capsArg() {
-    if (!P.items.length || P.items[0].status === "lendo") return []; const vend = $("#ptVend").value.trim(), gs = grupos(), tr = troco(), ok = x => (x && String(x).trim()) || "[VERIFICAR]";
-    const linha = g => { const s = MOEDAS[g.m].s, um = g.vs.length === 1; return `• ${g.f}${um ? "" : ` (${g.vs.length} pagamentos)`}: ${g.vs.map(v => `${s} ${brl(v)}`).join(" + ")}${um ? "" : ` = ${s} ${brl(g.tot)}`}${g.m === "ARS" ? "" : ` (AR$ ${brl(g.ars)})`}` };
-    const cots = ["BRL", "USD", "EUR"].filter(usaMoeda).map(m => `${MOEDAS[m].s} 1 = AR$ ${brl(cotArg(m))}`);
-    return [[`*${(SET().find(x => x.id === P.tipo) || {}).titulo || "VENDA"}*`, `*VENDEDOR:* ${ok(vend)}`, `*PAX:* ${ok(P.reserva)}`, `*OS:* ${ok(P.os)}`, `*DATA:* ${hoje()}`, "*PAGAMENTO:*", ...gs.map(linha), ...(cots.length ? [`*COTAÇÃO:* ${cots.join(" | ")}`] : []), ...(tr ? [`*TROCO:* AR$ ${brl(tr.v)}`] : []), `*TOTAL${tr ? " (já sem o troco)" : ""}:* AR$ ${brl(totalPesos())}`, `*RECEBIDO POR:* ${ok(recebeu())}`, ...(P.obs.trim() ? [`*OBS:* ${P.obs.trim()}`] : []), `*CÓDIGO:* ${P.items[0].codigo}`].join("\n").toLocaleUpperCase("pt-BR")];
+  // previa = true: a legenda sendo montada, com "…" no que ainda falta (só para acompanhar, não dá para copiar)
+  function capsArg(previa) {
+    if (!previa && (!P.items.length || P.items[0].status === "lendo")) return []; const vend = $("#ptVend").value.trim(), gs = grupos(), tr = troco(), ok = x => (x && String(x).trim()) || (previa ? "…" : "[VERIFICAR]"), pes = v => isFinite(v) ? `AR$ ${brl(v)}` : "AR$ …";
+    const linha = g => { const s = MOEDAS[g.m].s, um = g.vs.length === 1; return `• ${g.f}${um ? "" : ` (${g.vs.length} pagamentos)`}: ${g.vs.map(v => `${s} ${brl(v)}`).join(" + ")}${um ? "" : ` = ${s} ${brl(g.tot)}`}${g.m === "ARS" ? "" : ` (${pes(g.ars)})`}` };
+    const cots = ["BRL", "USD", "EUR"].filter(usaMoeda).map(m => `${MOEDAS[m].s} 1 = ${pes(cotArg(m))}`);
+    return [[`*${(SET().find(x => x.id === P.tipo) || {}).titulo || "VENDA"}*`, `*VENDEDOR:* ${ok(vend)}`, `*PAX:* ${ok(P.reserva)}`, `*OS:* ${ok(P.os)}`, `*DATA:* ${hoje()}`, "*PAGAMENTO:*", ...(gs.length ? gs.map(linha) : ["• …"]), ...(cots.length ? [`*COTAÇÃO:* ${cots.join(" | ")}`] : []), ...(tr ? [`*TROCO:* AR$ ${brl(tr.v)}`] : []), `*TOTAL${tr ? " (já sem o troco)" : ""}:* ${gs.length ? pes(totalPesos()) : "…"}`, `*RECEBIDO POR:* ${ok(recebeu())}`, ...(P.obs.trim() ? [`*OBS:* ${P.obs.trim()}`] : []), `*CÓDIGO:* ${previa ? "BU-●●●●●●" : P.items[0].codigo}`].join("\n").toLocaleUpperCase("pt-BR")];
   }
   /* Registra a venda num documento e, se teve dinheiro físico, um documento por moeda (BU-XXXXXX-USD) e um para o troco (BU-XXXXXX-TROCO) para a aba Caixa conferir.
      Os do caixa não têm criadoEm, para não aparecerem na lista de lançamentos. */
@@ -470,15 +474,17 @@
     } catch (e) { it.regErr = "Não registrou o código (" + (e.code || e.message || e) + "). Copie de novo; se continuar, avise o Vitor." }
     render();
   }
+  const previaArg = () => `<div class="pt-cap previa" style="margin-top:0">${esc(capsArg(true)[0]).replace(/…/g, "<i>…</i>")}</div><p class="pt-mini" style="margin:0 0 8px">Prévia: vai se montando enquanto você preenche. O botão de copiar aparece quando os avisos em vermelho sumirem.</p>`;
   function cartaoArg(it, cap) {
     const esconde = !it.salvo, l = it.lido, fis = grupos().filter(g => g.fis);
     return `<div class="pt-card${it.status === "lendo" ? " pt-blk" : ""}" data-id="${it.id}" style="grid-template-columns:1fr"><div style="min-width:0">
-      ${it.nota ? `<div class="pt-msg w" style="margin-top:0">${esc(it.nota)}</div>` : ""}<div class="pt-h"><b>Print do Soft Tour</b>${it.status === "lendo" ? `<span class="pt-tag">lendo…</span>` : ""}</div><img src="${it.url}" alt="Print do Soft Tour" data-zoom style="width:100%;max-height:260px">
-      ${l ? `<p class="pt-mini" style="margin:8px 0 0">${l.os || l.pax || l.total ? `Li no print: ${[l.os && "OS " + esc(l.os), l.pax && esc(l.pax), l.total && `total ${l.moeda === "ARS" ? "AR$" : l.moeda === "BRL" ? "R$" : "US$"} ${brl(l.total)}`].filter(Boolean).join(" · ")}. Confira.` : "Não consegui ler esse print. Preencha a OS e o PAX ao lado."}</p>` : ""}
-      ${fis.length ? `<div class="pt-papel">✍️ Escreva num papel <b class="c">${esc(it.codigo)}</b> e ${fis.map(g => `<b>${MOEDAS[g.m].s} ${brl(g.tot)}</b>`).join(" + ")}. Coloque o papel ao lado do dinheiro e tire uma foto só, com as notas aparecendo.<div style="display:flex;gap:12px;align-items:center;margin-top:10px">${it.mini ? `<img src="${it.mini}" alt="Foto do dinheiro" style="width:90px">` : ""}<label class="${it.mini ? "pt-link" : "pt-foto"}" style="position:relative${it.mini ? "" : ";min-height:90px"}">📷 ${it.mini ? "Trocar a foto" : "Foto do dinheiro"}<input type="file" accept="image/*" capture="environment" data-foto></label></div></div>${it.fotoErr ? `<div class="pt-reg err">⛔ ${esc(it.fotoErr)}</div>` : ""}` : ""}
-      ${cap ? `<div class="pt-cap">${esc(esconde ? cap.replace(it.codigo, "BU-●●●●●●") : cap)}</div>` : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o print… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p>`}
+      ${it.nota ? `<div class="pt-msg w" style="margin-top:0">${esc(it.nota)}</div>` : ""}${cap ? "" : previaArg()}
+      ${cap ? `<div class="pt-cap">${esc(esconde ? cap.replace(it.codigo, "BU-●●●●●●") : cap)}</div>` : ""}
       <div class="pt-acts">${cap ? `<button class="btn sm" type="button" data-ptcopy>Copiar legenda</button>${navigator.share ? `<button class="btn sm ghost" type="button" data-share>Enviar com a imagem</button>` : ""}` : ""}<button class="btn sm ghost danger" type="button" data-del>Remover</button></div>
       ${it.regErr ? `<div class="pt-reg err">⛔ ${esc(it.regErr)}</div>` : it.salvo ? `<div class="pt-reg">✓ Registrado com o código ${esc(it.codigo)}</div>` : cap ? `<div class="pt-reg">🔒 O código só aparece depois que você copia ou posta a legenda. Venda sem código não é válida.</div>` : ""}${it.slackErr ? `<div class="pt-reg err">⛔ ${esc(it.slackErr)}</div>` : it.slack === "indo" ? `<div class="pt-reg">Postando no Slack…</div>` : it.slack === "ok" ? `<div class="pt-reg">✓ ${it.slackJa ? "Já estava no Slack, não postei de novo" : "Postado no Slack"}</div>` : ""}
+      ${fis.length ? `<div class="pt-papel">✍️ Escreva num papel <b class="c">${esc(it.codigo)}</b> e ${fis.map(g => `<b>${MOEDAS[g.m].s} ${brl(g.tot)}</b>`).join(" + ")}. Coloque o papel ao lado do dinheiro e tire uma foto só, com as notas aparecendo.<div style="display:flex;gap:12px;align-items:center;margin-top:10px">${it.mini ? `<img src="${it.mini}" alt="Foto do dinheiro" style="width:90px">` : ""}<label class="${it.mini ? "pt-link" : "pt-foto"}" style="position:relative${it.mini ? "" : ";min-height:90px"}">📷 ${it.mini ? "Trocar a foto" : "Foto do dinheiro"}<input type="file" accept="image/*" capture="environment" data-foto></label></div></div>${it.fotoErr ? `<div class="pt-reg err">⛔ ${esc(it.fotoErr)}</div>` : ""}` : ""}
+      <div class="pt-h" style="margin-top:16px"><b>Print do Soft Tour</b>${it.status === "lendo" ? `<span class="pt-tag">lendo…</span>` : ""}</div><img src="${it.url}" alt="Print do Soft Tour" data-zoom style="width:100%;max-height:260px">
+      ${l ? `<p class="pt-mini" style="margin:8px 0 0">${l.os || l.pax || l.total ? `Li no print: ${[l.os && "OS " + esc(l.os), l.pax && esc(l.pax), l.total && `total ${l.moeda === "ARS" ? "AR$" : l.moeda === "BRL" ? "R$" : "US$"} ${brl(l.total)}`].filter(Boolean).join(" · ")}. Confira.` : "Não consegui ler esse print. Preencha a OS e o PAX ao lado."}</p>` : ""}
     </div></div>`;
   }
 
@@ -828,6 +834,7 @@
     $("#ptTop").innerHTML = (pr.block.length ? pr.block.map(m => msg(Object.assign({ x: true }, m))).join("") : "") + pr.warn.map(msg).join("") + (C.length > 1 ? `<div class="pt-acts" style="margin:6px 0 12px"><button class="btn sm ghost" type="button" data-copyall>Copiar todas as legendas</button></div>` : "");
     const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.autcod) { const id = ae.dataset.autcod, pos = ae.selectionStart; setTimeout(() => { const el = $(`[data-autcod="${id}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos) } catch (e) {} } }, 0) }
     const keep = document.activeElement && document.activeElement.closest(".pt-card") ? { id: document.activeElement.closest(".pt-card").dataset.id, f: document.activeElement.dataset.f, s: document.activeElement.selectionStart } : null;
+    if (arg() && !P.items.length && (grupos().length || P.reserva.trim() || P.os.trim())) { $("#ptList").innerHTML = previaArg(); return }
     if (!P.items.length) { $("#ptList").innerHTML = `<p class="hint">Os comprovantes que você adicionar aparecem aqui, com a legenda pronta para copiar.</p>`; return }
     if (arg()) { $("#ptList").innerHTML = cartaoArg(P.items[0], C[0]); return }
     $("#ptList").innerHTML = P.items.map((it, k) => {
