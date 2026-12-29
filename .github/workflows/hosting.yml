@@ -23,5 +23,9 @@ jobs:
         with:
           workload_identity_provider: projects/1044992171527/locations/global/workloadIdentityPools/github/providers/propostas
           service_account: publicar-portal@propostas-brush.iam.gserviceaccount.com
+      # Só o que está no repositório vai para o site: a credencial temporária fica de fora.
+      - name: Separar os arquivos do site
+        run: mkdir "$RUNNER_TEMP/site" && git archive HEAD | tar -x -C "$RUNNER_TEMP/site"
       - name: Publicar
-        run: npx --yes firebase-tools@13.35.1 deploy --only hosting --project propostas-brush --non-interactive
+        working-directory: ${{ runner.temp }}/site
+        run: npx --yes firebase-tools@16.0.1 deploy --only hosting --project propostas-brush --non-interactive
