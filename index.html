@@ -296,7 +296,7 @@ nav.tabs button[aria-selected="true"] .cnt{background:var(--gold-soft);border-co
 #authGate .msg{margin-top:12px;font-size:13.5px;min-height:1em}
 #authGate .msg.err{color:#b8322a}#authGate .msg.ok{color:#0d6b73}
 #authGate .seg2{display:flex;gap:8px}#authGate .seg2 label{flex:1;margin:0;border:1px solid var(--rule,#d6dedf);border-radius:8px;padding:9px 10px;font-weight:500;cursor:pointer;display:flex;gap:6px;align-items:center}
-#authGate .seg2 input{width:auto}
+#authGate .seg2 input{width:auto}#authGate .seg2 label{white-space:nowrap;font-size:14px;padding:9px 8px}
 .eqNovo{margin:0 0 14px}.eqNovo>summary{list-style:none;display:inline-flex;cursor:pointer}.eqNovo>summary::-webkit-details-marker{display:none}
 .eqForm{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 12px;align-items:end;margin-top:12px;padding:14px;border:1px solid var(--line,#dfe5e7);border-radius:10px;background:var(--surface-2,#f6f8f8)}
 .eqForm label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted,#606d74)}
@@ -332,8 +332,8 @@ button.eq-libbtn{background:#389e0d;color:#fff;border-color:#389e0d}
         <label for="agWhats">WhatsApp (vai nas propostas de venda direta)</label><input id="agWhats" type="tel" autocomplete="tel" placeholder="Ex.: +55 11 91234-5678"></div>
       <label for="agEmail">E-mail</label><input id="agEmail" type="email" autocomplete="email" required>
       <div id="agPassRow"><label for="agPass">Senha</label><input id="agPass" type="password" autocomplete="current-password" minlength="6"></div>
-      <div id="agTipoRow" hidden><label>Você trabalha com</label>
-        <div class="seg2"><label><input type="radio" name="agTipo" value="agencias" checked> Agências</label><label><input type="radio" name="agTipo" value="fisico"> Físico</label></div></div>
+      <div id="agTipoRow" hidden><label>De onde você é?</label>
+        <div class="seg2"><label><input type="radio" name="agLocal" value="brasil"> Brasil</label><label><input type="radio" name="agLocal" value="ushuaia"> Ushuaia</label><label><input type="radio" name="agLocal" value="calafate"> El Calafate</label></div></div>
       <button class="go" id="agGo" type="submit">Entrar</button>
     </form>
     <div class="links"><button type="button" id="agToggle">Criar meu acesso</button><button type="button" id="agForgot">Esqueci a senha</button></div>
@@ -385,9 +385,10 @@ q$("#gtForm").onsubmit=async ev=>{ev.preventDefault();const email=q$("#agEmail")
   try{if(mode==="reset"){await auth.sendPasswordResetEmail(email);msg("Pronto! Confira seu e-mail (e a caixa de spam).","ok");return}
     if(mode==="signup"){const nome=q$("#agName").value.trim();if(!nome)return msg("Preencha seu nome.","err");
       const whats=q$("#agWhats").value.trim();if(whats.replace(/\D/g,"").length<8)return msg("Preencha seu WhatsApp com DDD.","err");
-      const tipo=(document.querySelector('input[name="agTipo"]:checked')||{}).value||"agencias";
+      const local=(document.querySelector('input[name="agLocal"]:checked')||{}).value;if(!local)return msg("Marque de onde você é: Brasil, Ushuaia ou El Calafate.","err");
+      /* quem é de Ushuaia ou El Calafate já entra com o setor marcado; do Brasil, o master marca os setores na Equipe */
       signingUp=true;const c=await auth.createUserWithEmailAndPassword(email,pass);
-      try{await fs.doc("usuarios/"+c.user.uid).set({nome,email,whats,tipo,ativo:false,admin:false,criadoEm:new Date().toISOString()})}finally{signingUp=false}
+      try{await fs.doc("usuarios/"+c.user.uid).set({nome,email,whats,local,tipo:"fisico",vende:local==="brasil"?[]:[local],ativo:false,admin:false,criadoEm:new Date().toISOString()})}finally{signingUp=false}
       return check(c.user)}
     await auth.signInWithEmailAndPassword(email,pass)}catch(e){msg(errTxt(e),"err")}};
 
@@ -496,6 +497,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
     const MST=!!window.BRUSH.perfil.master;const SEMAUT=MST||!!window.PORTAL_LIBERADO;if(q$("#eqAutH"))q$("#eqAutH").hidden=SEMAUT;
     const VD=r=>!MST?"":`<td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<div class="eq-vd">${window.SETORES.map(x=>{const trava=x.id==="taxas"&&pap(r)!=="supervisor",on=!trava&&window.setoresDe(r).includes(x.id);return`<button type="button" data-vd="${x.id}" aria-pressed="${on}"${trava?' disabled title="Só supervisores lançam taxas"':""}>${on?"✓ ":""}${x.nome}</button>`}).join("")}</div>${Array.isArray(r.vende)?(r.vende.length?"":'<span class="eq-falta">Nenhum setor marcado</span>'):'<span class="meta">padrão do setor</span>'}<button type="button" class="eq-verc" data-verc>👁 Ver como essa pessoa vê</button>`}</td>`;
     const ROW=r=>`<tr data-u="${e(r.id)}"><td>${e(r.nome)}${isM(r)?' <span class="meta">(master)</span>':""}</td><td>${e(r.email)}</td><td>${e(r.whats||"—")}</td>
+      <td><select data-f="local"><option value="">—</option>${[["brasil","Brasil"],["ushuaia","Ushuaia"],["calafate","El Calafate"]].map(([v,t])=>`<option value="${v}"${r.local===v?" selected":""}>${t}</option>`).join("")}</select></td>
       <td><select data-f="tipo"><option value="agencias"${r.tipo==="agencias"?" selected":""}>Agências</option><option value="fisico"${r.tipo==="fisico"?" selected":""}>Físico</option></select></td>${VD(r)}
       <td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<select data-f="acesso">${[["ambos","Orçamentos e Portal"],["orcamentos","Só orçamentos"],["portal","Só Portal do vendedor"]].map(([v,t])=>`<option value="${v}"${(r.acesso||"ambos")===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
       ${SEMAUT?"":`<td>${isM(r)||r.admin?'<span class="meta">Sim</span>':`<select data-f="autoriza"><option value="0"${!r.autoriza?" selected":""}>Não</option><option value="1"${r.autoriza?" selected":""}>Sim</option></select>`}</td>`}
@@ -503,7 +505,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
       <td>${pap(r)==="vendedor"?`<select data-f="sup"><option value="">— nenhum —</option>${sups.map(x=>`<option value="${e(x.id)}"${r.sup===x.id?" selected":""}>${e(x.nome)}</option>`).join("")}</select>`:'<span class="meta">—</span>'}</td>
       <td><select data-f="ativo"><option value="1"${r.ativo?" selected":""}>Liberado</option><option value="0"${!r.ativo?" selected":""}>${!r.ativo&&!r.liberadoEm?"Aguardando":"Inativo"}</option></select></td><td>${e((r.criadoEm||"").slice(0,10).split("-").reverse().join("/"))}</td>
       <td>${isM(r)||r.id===auth.currentUser.uid?"":`<button class="btn sm ghost danger" type="button" data-del>Excluir</button>`}</td></tr>`;
-    const HEAD=`<thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th>${MST?"<th>Pode lançar</th>":""}<th>Pode usar</th>${SEMAUT?"":"<th>Autoriza mês anterior</th>"}<th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead>`;
+    const HEAD=`<thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>De onde é</th><th>Setor</th>${MST?"<th>Pode lançar</th>":""}<th>Pode usar</th>${SEMAUT?"":"<th>Autoriza mês anterior</th>"}<th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead>`;
     const esp=rows.filter(r=>!r.ativo&&!r.liberadoEm&&!r.inativadoEm),lib=rows.filter(r=>r.ativo),ina=rows.filter(r=>!r.ativo&&(r.liberadoEm||r.inativadoEm));
     const ACT=(r,html)=>{const s=ROW(r).replace(/<td>(?:<button class="btn sm ghost danger" type="button" data-del>Excluir<\/button>)?<\/td><\/tr>$/,"<td></td></tr>");const k=s.indexOf("</td>");return s.slice(0,k)+`<div class="eq-acts">${html}</div>`+s.slice(k)};
     const ROWW=r=>ACT(r,`<button class="btn sm eq-libbtn" type="button" data-lib>✓ Liberar acesso</button><button class="btn sm ghost danger" type="button" data-del>Recusar</button>`);
