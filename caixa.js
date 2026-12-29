@@ -58,15 +58,16 @@
     if (offDia) offDia(); DIA = []; aberto = null; errLista = ""; $("#cxList").innerHTML = `<p class="hint">Carregando…</p>`;
     offDia = fsx().collection("lancamentos").where("dia", "==", diaBr($("#cxDia").value)).onSnapshot(s => { DIA = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())).filter(r => r.dinheiro); desenha() }, e => { errLista = e.code || e.message || String(e); desenha() });
   }
+  const quando = r => r.criadoEm || r.lancadoEm || "";
   const st = r => r.caixaStatus || "pendente";
   function cartao(r, comDia) {
     const s = st(r), ocup = salvando === r.codigo, v = `${sim(r.moeda)} ${brl(r.valorMoeda)}`;
     const acao = s === "pendente"
       ? `<button type="button" class="g" data-ap="${esc(r.codigo)}"${ocup ? " disabled" : ""}>${ocup ? "Salvando…" : `✓ Recebi ${esc(v)}`}</button><button type="button" class="r" data-dif="${esc(r.codigo)}"${ocup ? " disabled" : ""}>Valor diferente</button>`
       : `<div class="cx-st ${s}"><b>${s === "recebido" ? "✓ Recebido" : "⚠ Com diferença"}</b>${s === "diferente" ? `Contado: ${sim(r.moeda)} ${brl(r.caixaValor)}<br>` : ""}${esc(r.caixaPor || "?")}, ${hora(r.caixaEm)}${r.caixaObs ? `<br>“${esc(r.caixaObs)}”` : ""}</div><button type="button" class="cx-und" data-und="${esc(r.codigo)}"${ocup ? " disabled" : ""}>Desfazer</button>`;
-    return `<article class="cx-c ${s}"><button type="button" class="cx-ft" data-ft="${esc(r.codigo)}" aria-label="Ver a foto do dinheiro">${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.fotoMini || "") ? `<img src="${r.fotoMini}" alt="">` : "💵"}</button>
+    return `<article class="cx-c ${s}"><button type="button" class="cx-ft" data-ft="${esc(r.codigoVenda || r.codigo)}" aria-label="Ver a foto do dinheiro">${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.fotoMini || "") ? `<img src="${r.fotoMini}" alt="">` : "💵"}</button>
       <div><div class="cx-v">${esc(v)}</div>${r.valorPesos != null ? (r.moeda === "ARS" ? "" : `<div class="pt-mini">≈ AR$ ${brl(r.valorPesos)}, cotação ${esc(r.cotacao || "?")}</div>`) : r.moeda !== "BRL" && r.valor != null ? `<div class="pt-mini">≈ R$ ${brl(r.valor)}, cotação ${esc(r.cotacao || "?")}</div>` : ""}
-        <div class="cx-d"><span class="cx-cod" style="color:inherit">${esc(r.codigo)}</span> <span>· ${comDia ? esc(r.dia) + " " : ""}${hora(r.criadoEm)} · ${esc(nomeSetor(r.venda))}</span><br><span>Vendedor:</span> ${esc(r.vendedor || "?")}<br>${r.os ? `<span>PAX:</span> ${esc(r.reserva || "?")}<br><span>OS:</span> ${esc(r.os)}<br><span>Recebido por:</span> ${esc(r.recebidoPor || "?")}` : `<span>Reserva:</span> ${esc(r.reserva || "?")}<br><span>Quem pagou:</span> ${esc(r.pagador || "?")}`}</div></div>
+        <div class="cx-d"><span class="cx-cod" style="color:inherit">${esc(r.codigoVenda || r.codigo)}</span> <span>· ${comDia ? esc(r.dia) + " " : ""}${hora(quando(r))} · ${esc(nomeSetor(r.venda))}</span><br><span>Vendedor:</span> ${esc(r.vendedor || "?")}<br>${r.os ? `<span>PAX:</span> ${esc(r.reserva || "?")}<br><span>OS:</span> ${esc(r.os)}<br><span>Recebido por:</span> ${esc(r.recebidoPor || "?")}` : `<span>Reserva:</span> ${esc(r.reserva || "?")}<br><span>Quem pagou:</span> ${esc(r.pagador || "?")}`}</div></div>
       <div class="cx-a">${acao}</div>
       ${aberto === r.codigo && s === "pendente" ? `<div class="cx-dif"><label>Quanto tinha de verdade (${sim(r.moeda)})<input class="pt-in" id="cxDv" inputmode="decimal" autocomplete="off"></label><label>O que aconteceu<input class="pt-in" id="cxDo" autocomplete="off" placeholder="ex.: faltou uma nota de 100"></label><div class="cx-a" style="grid-auto-flow:column"><button type="button" class="r" data-difok="${esc(r.codigo)}">Salvar diferença</button><button type="button" data-difno>Cancelar</button></div></div>` : ""}
       ${erro[r.codigo] ? `<div class="cx-err">⛔ ${esc(erro[r.codigo])}</div>` : ""}</article>`;
@@ -75,7 +76,7 @@
     if (!$("#cxList")) return; const keep = ["cxDv", "cxDo"].map(i => { const e = $("#" + i); return e && { i, v: e.value, f: document.activeElement === e } }).filter(Boolean);
     [...$("#cxF").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.k === filtro)));
     if (errLista) { $("#cxList").innerHTML = `<div class="pt-msg x">Não consegui ler o caixa (${esc(errLista)}). Avise o Vitor.</div>`; return }
-    const dia = diaBr($("#cxDia").value || hojeIso()); const todos = DIA.slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+    const dia = diaBr($("#cxDia").value || hojeIso()); const todos = DIA.slice().sort((a, b) => quando(b).localeCompare(quando(a)));
     const falta = todos.filter(r => st(r) === "pendente").length;
     $("#cxInfo").textContent = todos.length ? `${todos.length} pagamento(s) em dinheiro${falta ? ` · ${falta} para conferir` : " · tudo conferido ✓"}` : "";
     // "conferido" é o que foi contado de verdade: na diferença vale o valor contado, não o lançado
@@ -84,7 +85,7 @@
       return `<div class="cx-m"><span class="pt-mini">${MOEDAS[m][0]} · lançado</span><b>${sim(m)} ${brl(lan)}</b><small><span>No caixa</span><span class="ok">${sim(m)} ${brl(cont)}</span></small><small><span>Falta conferir</span><span class="${pen ? "no" : ""}">${sim(m)} ${brl(pen)}</span></small>${hd ? `<small><span>Diferença</span><span class="no">${dif > 0 ? "+" : dif < 0 ? "−" : ""}${sim(m)} ${brl(Math.abs(dif))}</span></small>` : ""}</div>` }).join("");
     const rows = todos.filter(r => filtro === "todos" || st(r) === filtro);
     $("#cxList").innerHTML = rows.length ? rows.map(r => cartao(r)).join("") : `<p class="hint">${todos.length ? "Nada com esse filtro." : `Nenhum pagamento em dinheiro em ${dia}.`}</p>`;
-    const old = PEND.filter(r => r.dinheiro && r.dia !== dia).sort((a, b) => String(a.criadoEm).localeCompare(String(b.criadoEm)));
+    const old = PEND.filter(r => r.dinheiro && r.dia !== dia).sort((a, b) => quando(a).localeCompare(quando(b)));
     $("#cxOld").innerHTML = old.length ? `<h3 class="cx-h">⚠️ Falta conferir de outros dias (${old.length})</h3>${old.map(r => cartao(r, true)).join("")}` : "";
     keep.forEach(k => { const e = $("#" + k.i); if (e) { e.value = k.v; if (k.f) e.focus() } });
   }
