@@ -58,18 +58,19 @@
     if (offDia) offDia(); DIA = []; aberto = null; errLista = ""; $("#cxList").innerHTML = `<p class="hint">Carregando…</p>`;
     offDia = fsx().collection("lancamentos").where("dia", "==", diaBr($("#cxDia").value)).onSnapshot(s => { DIA = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())).filter(r => r.dinheiro); desenha() }, e => { errLista = e.code || e.message || String(e); desenha() });
   }
+  const val = (m, v) => `${v < 0 ? "− " : ""}${sim(m)} ${brl(Math.abs(v || 0))}`; // troco é negativo: saiu do caixa
   const quando = r => r.criadoEm || r.lancadoEm || "";
   const st = r => r.caixaStatus || "pendente";
   function cartao(r, comDia) {
-    const s = st(r), ocup = salvando === r.codigo, v = `${sim(r.moeda)} ${brl(r.valorMoeda)}`;
+    const s = st(r), ocup = salvando === r.codigo, v = val(r.moeda, r.valorMoeda);
     const acao = s === "pendente"
-      ? `<button type="button" class="g" data-ap="${esc(r.codigo)}"${ocup ? " disabled" : ""}>${ocup ? "Salvando…" : `✓ Recebi ${esc(v)}`}</button><button type="button" class="r" data-dif="${esc(r.codigo)}"${ocup ? " disabled" : ""}>Valor diferente</button>`
-      : `<div class="cx-st ${s}"><b>${s === "recebido" ? "✓ Recebido" : "⚠ Com diferença"}</b>${s === "diferente" ? `Contado: ${sim(r.moeda)} ${brl(r.caixaValor)}<br>` : ""}${esc(r.caixaPor || "?")}, ${hora(r.caixaEm)}${r.caixaObs ? `<br>“${esc(r.caixaObs)}”` : ""}</div><button type="button" class="cx-und" data-und="${esc(r.codigo)}"${ocup ? " disabled" : ""}>Desfazer</button>`;
+      ? `<button type="button" class="g" data-ap="${esc(r.codigo)}"${ocup ? " disabled" : ""}>${ocup ? "Salvando…" : r.troco ? `✓ Confirmo o troco de ${esc(val(r.moeda, -r.valorMoeda))}` : `✓ Recebi ${esc(v)}`}</button><button type="button" class="r" data-dif="${esc(r.codigo)}"${ocup ? " disabled" : ""}>Valor diferente</button>`
+      : `<div class="cx-st ${s}"><b>${s === "recebido" ? r.troco ? "✓ Troco confirmado" : "✓ Recebido" : "⚠ Com diferença"}</b>${s === "diferente" ? `${r.troco ? "Troco de verdade" : "Contado"}: ${val(r.moeda, r.troco ? -r.caixaValor : r.caixaValor)}<br>` : ""}${esc(r.caixaPor || "?")}, ${hora(r.caixaEm)}${r.caixaObs ? `<br>“${esc(r.caixaObs)}”` : ""}</div><button type="button" class="cx-und" data-und="${esc(r.codigo)}"${ocup ? " disabled" : ""}>Desfazer</button>`;
     return `<article class="cx-c ${s}"><button type="button" class="cx-ft" data-ft="${esc(r.codigoVenda || r.codigo)}" aria-label="Ver a foto do dinheiro">${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.fotoMini || "") ? `<img src="${r.fotoMini}" alt="">` : "💵"}</button>
-      <div><div class="cx-v">${esc(v)}</div>${r.valorPesos != null ? (r.moeda === "ARS" ? "" : `<div class="pt-mini">≈ AR$ ${brl(r.valorPesos)}, cotação ${esc(r.cotacao || "?")}</div>`) : r.moeda !== "BRL" && r.valor != null ? `<div class="pt-mini">≈ R$ ${brl(r.valor)}, cotação ${esc(r.cotacao || "?")}</div>` : ""}
+      <div><div class="cx-v">${r.troco ? "Troco: " : ""}${esc(v)}</div>${r.valorPesos != null ? (r.moeda === "ARS" ? "" : `<div class="pt-mini">≈ ${val("ARS", r.valorPesos)}, cotação ${esc(r.cotacao || "?")}</div>`) : r.moeda !== "BRL" && r.valor != null ? `<div class="pt-mini">≈ R$ ${brl(r.valor)}, cotação ${esc(r.cotacao || "?")}</div>` : ""}
         <div class="cx-d"><span class="cx-cod" style="color:inherit">${esc(r.codigoVenda || r.codigo)}</span> <span>· ${comDia ? esc(r.dia) + " " : ""}${hora(quando(r))} · ${esc(nomeSetor(r.venda))}</span><br><span>Vendedor:</span> ${esc(r.vendedor || "?")}<br>${r.os ? `<span>PAX:</span> ${esc(r.reserva || "?")}<br><span>OS:</span> ${esc(r.os)}<br><span>Recebido por:</span> ${esc(r.recebidoPor || "?")}` : `<span>Reserva:</span> ${esc(r.reserva || "?")}<br><span>Quem pagou:</span> ${esc(r.pagador || "?")}`}</div></div>
       <div class="cx-a">${acao}</div>
-      ${aberto === r.codigo && s === "pendente" ? `<div class="cx-dif"><label>Quanto tinha de verdade (${sim(r.moeda)})<input class="pt-in" id="cxDv" inputmode="decimal" autocomplete="off"></label><label>O que aconteceu<input class="pt-in" id="cxDo" autocomplete="off" placeholder="ex.: faltou uma nota de 100"></label><div class="cx-a" style="grid-auto-flow:column"><button type="button" class="r" data-difok="${esc(r.codigo)}">Salvar diferença</button><button type="button" data-difno>Cancelar</button></div></div>` : ""}
+      ${aberto === r.codigo && s === "pendente" ? `<div class="cx-dif"><label>${r.troco ? "Quanto saiu de troco de verdade" : "Quanto tinha de verdade"} (${sim(r.moeda)})<input class="pt-in" id="cxDv" inputmode="decimal" autocomplete="off"></label><label>O que aconteceu<input class="pt-in" id="cxDo" autocomplete="off" placeholder="ex.: faltou uma nota de 100"></label><div class="cx-a" style="grid-auto-flow:column"><button type="button" class="r" data-difok="${esc(r.codigo)}">Salvar diferença</button><button type="button" data-difno>Cancelar</button></div></div>` : ""}
       ${erro[r.codigo] ? `<div class="cx-err">⛔ ${esc(erro[r.codigo])}</div>` : ""}</article>`;
   }
   function desenha() {
@@ -78,11 +79,11 @@
     if (errLista) { $("#cxList").innerHTML = `<div class="pt-msg x">Não consegui ler o caixa (${esc(errLista)}). Avise o Vitor.</div>`; return }
     const dia = diaBr($("#cxDia").value || hojeIso()); const todos = DIA.slice().sort((a, b) => quando(b).localeCompare(quando(a)));
     const falta = todos.filter(r => st(r) === "pendente").length;
-    $("#cxInfo").textContent = todos.length ? `${todos.length} pagamento(s) em dinheiro${falta ? ` · ${falta} para conferir` : " · tudo conferido ✓"}` : "";
+    $("#cxInfo").textContent = todos.length ? `${todos.filter(r => !r.troco).length} pagamento(s) em dinheiro${todos.some(r => r.troco) ? ` · ${todos.filter(r => r.troco).length} troco(s)` : ""}${falta ? ` · ${falta} para conferir` : " · tudo conferido ✓"}` : "";
     // "conferido" é o que foi contado de verdade: na diferença vale o valor contado, não o lançado
     $("#cxSum").innerHTML = Object.keys(MOEDAS).filter(m => todos.some(r => r.moeda === m)).map(m => { const l = todos.filter(r => r.moeda === m), so = (f, g) => l.filter(f).reduce((x, r) => x + (g(r) || 0), 0);
       const lan = so(() => true, r => r.valorMoeda), cont = so(r => st(r) !== "pendente", r => st(r) === "diferente" ? r.caixaValor : r.valorMoeda), pen = so(r => st(r) === "pendente", r => r.valorMoeda), dif = so(r => st(r) === "diferente", r => (r.caixaValor || 0) - r.valorMoeda), hd = l.some(r => st(r) === "diferente");
-      return `<div class="cx-m"><span class="pt-mini">${MOEDAS[m][0]} · lançado</span><b>${sim(m)} ${brl(lan)}</b><small><span>No caixa</span><span class="ok">${sim(m)} ${brl(cont)}</span></small><small><span>Falta conferir</span><span class="${pen ? "no" : ""}">${sim(m)} ${brl(pen)}</span></small>${hd ? `<small><span>Diferença</span><span class="no">${dif > 0 ? "+" : dif < 0 ? "−" : ""}${sim(m)} ${brl(Math.abs(dif))}</span></small>` : ""}</div>` }).join("");
+      return `<div class="cx-m"><span class="pt-mini">${MOEDAS[m][0]} · lançado</span><b>${val(m, lan)}</b><small><span>No caixa</span><span class="ok">${val(m, cont)}</span></small><small><span>Falta conferir</span><span class="${pen ? "no" : ""}">${val(m, pen)}</span></small>${hd ? `<small><span>Diferença</span><span class="no">${dif > 0 ? "+" : dif < 0 ? "−" : ""}${sim(m)} ${brl(Math.abs(dif))}</span></small>` : ""}</div>` }).join("");
     const rows = todos.filter(r => filtro === "todos" || st(r) === filtro);
     $("#cxList").innerHTML = rows.length ? rows.map(r => cartao(r)).join("") : `<p class="hint">${todos.length ? "Nada com esse filtro." : `Nenhum pagamento em dinheiro em ${dia}.`}</p>`;
     const old = PEND.filter(r => r.dinheiro && r.dia !== dia).sort((a, b) => quando(a).localeCompare(quando(b)));
@@ -113,7 +114,7 @@
     if ((c = g("ap"))) { const r = DIA.concat(PEND).find(x => x.codigo === c); if (r) grava(c, "recebido", r.valorMoeda); return }
     if ((c = g("dif"))) { aberto = aberto === c ? null : c; desenha(); const i = $("#cxDv"); if (i) i.focus(); return }
     if (e.target.closest("[data-difno]")) { aberto = null; return desenha() }
-    if ((c = g("difok"))) { const v = $("#cxDv").value.trim() === "0" ? 0 : num($("#cxDv").value), o = $("#cxDo").value.trim(); if (!isFinite(v) || !o) { erro[c] = "Preencha quanto tinha e o que aconteceu"; return desenha() } return grava(c, "diferente", v, o) }
+    if ((c = g("difok"))) { const v = $("#cxDv").value.trim() === "0" ? 0 : num($("#cxDv").value), o = $("#cxDo").value.trim(); if (!isFinite(v) || !o) { erro[c] = "Preencha quanto tinha e o que aconteceu"; return desenha() } const rx = DIA.concat(PEND).find(x => x.codigo === c); return grava(c, "diferente", rx && rx.troco ? -v : v, o) }
     if ((c = g("und"))) { const b = e.target.closest("[data-und]"); if (und !== c) { und = c; b.textContent = "Clique de novo para desfazer"; setTimeout(() => { if (und === c) { und = null; if (b.isConnected) b.textContent = "Desfazer" } }, 4000); return } und = null; return grava(c, "pendente", null) }
   }
   window.__caixaInit = init;

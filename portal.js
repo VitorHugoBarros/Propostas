@@ -155,7 +155,7 @@
   async function sha(f) { try { const b = await crypto.subtle.digest("SHA-256", await f.arrayBuffer()); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("") } catch (e) { return f.name + f.size } }
 
   /* ---------- estado ---------- */
-  const P = { tipo: "agencia", reserva: "", agencia: "", num: "", aereo: "nao", cot: "", com: "", comMesmo: false, os: "", rec: "", obs: "", cBRL: "", cUSD: "", cEUR: "", pags: [], items: [], outros: [] };
+  const P = { tipo: "agencia", reserva: "", agencia: "", num: "", aereo: "nao", cot: "", com: "", comMesmo: false, os: "", rec: "", obs: "", cBRL: "", cUSD: "", cEUR: "", troco: "nao", trocoV: "", trocoM: "ARS", pags: [], items: [], outros: [] };
   const totalComp = () => P.items.filter(i => i.status !== "lendo").reduce((s, i) => s + (isFinite(valorReais(i)) ? valorReais(i) : 0), 0);
   const comissionado = () => P.comMesmo ? totalComp() : parseNum(P.com);
   let seq = 0, built = false;
@@ -175,14 +175,17 @@
      informa cada pagamento na sua forma. É uma legenda e um código por venda. A conta é em pesos; cotação = pesos por 1 de cada moeda.
      [sigla na legenda, nome na tela, moeda, dinheiro físico?] */
   const arg = () => P.tipo === "ushuaia" || P.tipo === "calafate";
-  const FORMAS_ARG = [["CT ARG", "Cartão Argentina", "ARS"], ["VALEPAY", "ValePay", "BRL"], ["PIX BR", "Pix Brasil", "BRL"], ["TRANS ARG", "Transferência Argentina", "ARS"], ["PAYPIX", "PayPix", "ARS"], ["DÓLAR CT", "Cartão em dólar", "USD"],
+  const FORMAS_ARG = [["CT ARG", "Cartão Argentina", "ARS"], ["VALEPAY", "ValePay", "BRL"], ["PIX BR", "Pix Brasil", "BRL"], ["TRANS ARG", "Transferência Argentina", "ARS"], ["PAYPIX", "PayPix", "BRL"], ["DÓLAR CT", "Cartão em dólar", "USD"],
     ["PESO FÍSICO", "Peso físico", "ARS", 1], ["REAL FÍSICO", "Real físico", "BRL", 1], ["DÓLAR FÍSICO", "Dólar físico", "USD", 1], ["EURO FÍSICO", "Euro físico", "EUR", 1]];
   const cotArg = m => m === "ARS" ? 1 : parseNum(P["c" + m]);
   const pagsDe = f => P.pags.filter(p => p.f === f && parseNum(p.v) > 0).map(p => parseNum(p.v));
   const soma = a => a.reduce((x, y) => x + y, 0);
   const grupos = () => FORMAS_ARG.map(([f, nome, m, fis]) => ({ f, nome, m, fis: !!fis, vs: pagsDe(f) })).filter(g => g.vs.length).map(g => Object.assign(g, { tot: soma(g.vs), ars: soma(g.vs) * cotArg(g.m) }));
-  const totalPesos = () => soma(grupos().map(g => g.ars));
   const temFisico = () => grupos().some(g => g.fis);
+  // troco: só existe quando entrou dinheiro físico; sai do total e do caixa
+  const troco = () => { const v = parseNum(P.trocoV); return P.troco === "sim" && temFisico() && v > 0 ? { m: P.trocoM, v, ars: v * cotArg(P.trocoM) } : null };
+  const totalPesos = () => { const t = troco(); return soma(grupos().map(g => g.ars)) - (t ? t.ars : 0) };
+  const usaMoeda = m => grupos().some(g => g.m === m) || (P.troco === "sim" && temFisico() && P.trocoM === m);
 
   function build() {
     if (built) return; const v = $('[data-view="portal"]'); if (!v) return; built = true;
@@ -264,7 +267,7 @@
             <label class="pt-chk"><input type="checkbox" id="ptComM"> É o mesmo valor dos comprovantes <span id="ptComT" class="pt-mini"></span></label>
             <span class="pt-mini">Quando a agência já desconta a comissão dela, o comprovante vem menor: aqui vai o valor total que você vendeu.</span></div>
           <div id="ptArg" class="pt-com" hidden><div class="pt-row"><label>OS<input id="ptOs" inputmode="numeric" autocomplete="off" placeholder="ex.: 27545"></label><label>Recebido por<input id="ptRec" autocomplete="off" placeholder="vazio = você"></label></div>
-            <div class="pg"><b>Como o cliente pagou?</b><span class="pt-mini">Clique na forma e coloque o valor. Se passou mais de uma vez, coloque um valor em cada caixinha.</span><div id="ptPags" style="display:grid;gap:10px"></div><div class="pg-t"><span>Total</span><span id="ptPagT"></span></div></div>
+            <div class="pg"><b>Como o cliente pagou?</b><span class="pt-mini">Clique na forma e coloque o valor. Se passou mais de uma vez, coloque um valor em cada caixinha.</span><div id="ptPags" style="display:grid;gap:10px"></div><div id="ptTroco" class="pt-row" hidden><label>Teve troco?<select id="ptTr"><option value="nao">Não</option><option value="sim">Sim</option></select></label><label data-tr hidden>Valor do troco<input id="ptTrV" inputmode="decimal" autocomplete="off"></label><label data-tr hidden>Troco em<select id="ptTrM"><option value="ARS">Peso (AR$)</option><option value="BRL">Real (R$)</option><option value="USD">Dólar (US$)</option><option value="EUR">Euro (€)</option></select></label></div><div class="pg-t"><span id="ptPagL">Total</span><span id="ptPagT"></span></div></div>
             <div class="pt-row" id="ptCots"><label data-c="BRL" hidden>Cotação do real (pesos por R$ 1)<input id="ptCBRL" inputmode="decimal" autocomplete="off" placeholder="ex.: 260"></label><label data-c="USD" hidden>Cotação do dólar (pesos por US$ 1)<input id="ptCUSD" inputmode="decimal" autocomplete="off" placeholder="ex.: 1.500"></label><label data-c="EUR" hidden>Cotação do euro (pesos por € 1)<input id="ptCEUR" inputmode="decimal" autocomplete="off" placeholder="ex.: 1.600"></label></div>
             <label>Obs (se tiver)<input id="ptObs" autocomplete="off"></label></div>
           <div class="pt-row" id="ptAerL"><label>Tem aéreo?<select id="ptAer"><option value="nao">Não</option><option value="sim">Sim</option></select></label>
@@ -304,7 +307,7 @@
     drop.addEventListener("drop", e => addFiles([...(e.dataTransfer.files || [])]));
     document.addEventListener("paste", e => { if ($('[data-view="portal"]').hidden) return; const fs = [...(e.clipboardData && e.clipboardData.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs) } });
     $("#ptSlack").addEventListener("click", postaVenda);
-    $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot", "#ptOs", "#ptRec", "#ptObs"].forEach(s => $(s).value = ""); Object.assign(P, { os: "", rec: "", obs: "", pags: [], reserva: "", agencia: "", num: "", cot: "", aereo: "nao", com: "", comMesmo: false }); $("#ptAer").value = "nao"; $("#ptCom").value = ""; $("#ptComM").checked = false; desenhaPags(); render() });
+    $("#ptClear").addEventListener("click", () => { P.items.forEach(it => it.url && URL.revokeObjectURL(it.url)); P.items = []; ["#ptRes", "#ptAg", "#ptNum", "#ptCot", "#ptOs", "#ptRec", "#ptObs"].forEach(s => $(s).value = ""); $("#ptTr").value = "nao"; $("#ptTrV").value = ""; $("#ptTrM").value = "ARS"; Object.assign(P, { os: "", rec: "", obs: "", troco: "nao", trocoV: "", trocoM: "ARS", pags: [], reserva: "", agencia: "", num: "", cot: "", aereo: "nao", com: "", comMesmo: false }); $("#ptAer").value = "nao"; $("#ptCom").value = ""; $("#ptComM").checked = false; desenhaPags(); render() });
     $("#ptUpd").addEventListener("click", e => { ["#ptRes", "#ptAg", "#ptNum", "#ptCot"].forEach(sel => { const el = $(sel); const k = { "#ptRes": "reserva", "#ptAg": "agencia", "#ptNum": "num", "#ptCot": "cot" }[sel]; P[k] = el.value }); P.aereo = $("#ptAer").value; LS.set("vend", $("#ptVend").value); LS.set("equipe", $("#ptEq").value); render(); const b = e.currentTarget, o = b.textContent; b.textContent = "Legendas atualizadas ✓"; setTimeout(() => b.textContent = o, 1500) });
     $("#ptList").addEventListener("input", onCardInput);
     // a legenda só sai pelo botão (é ele que registra o código)
@@ -348,6 +351,7 @@
     box.addEventListener("click", e => { const a = e.target.closest("[data-pgmais]"), x = e.target.closest("[data-pgx]"); if (a) mais(a.dataset.pgmais); if (x) { P.pags = P.pags.filter(p => String(p.id) !== x.dataset.pgx); desenhaPags(); render() } });
     box.addEventListener("input", e => { const p = P.pags.find(p => String(p.id) === e.target.dataset.pg); if (p) { p.v = e.target.value; render() } });
     box.addEventListener("keydown", e => { if (e.key !== "Enter") return; const p = P.pags.find(p => String(p.id) === e.target.dataset.pg); if (p && parseNum(p.v) > 0) { e.preventDefault(); mais(p.f) } });
+    $("#ptTr").addEventListener("change", e => { P.troco = e.target.value; render(); if (P.troco === "sim") $("#ptTrV").focus() }); $("#ptTrV").addEventListener("input", e => { P.trocoV = e.target.value; render() }); $("#ptTrM").addEventListener("change", e => { P.trocoM = e.target.value; render() });
     desenhaPags();
   }
   // só redesenha quando entra ou sai uma caixinha (para não atrapalhar quem está digitando); os totais são atualizados no render
@@ -360,7 +364,8 @@
   function renderArg() {
     const gs = grupos(); document.querySelectorAll("[data-pgsub]").forEach(el => { const g = gs.find(g => g.f === el.dataset.pgsub); el.textContent = g ? `${MOEDAS[g.m].s} ${brl(g.tot)}` : "" });
     const t = totalPesos(); $("#ptPagT").textContent = !gs.length ? "AR$ 0,00" : isFinite(t) ? `AR$ ${brl(t)}` : "falta a cotação";
-    document.querySelectorAll("#ptCots [data-c]").forEach(l => l.hidden = !gs.some(g => g.m === l.dataset.c));
+    document.querySelectorAll("#ptCots [data-c]").forEach(l => l.hidden = !usaMoeda(l.dataset.c));
+    $("#ptTroco").hidden = !temFisico(); document.querySelectorAll("#ptTroco [data-tr]").forEach(l => l.hidden = P.troco !== "sim"); $("#ptPagL").textContent = troco() ? "Total (já sem o troco)" : "Total";
   }
   async function addSoft(f) {
     let it = P.items[0]; const nova = !it; if (nova) { it = { id: ++seq, soft: true, codigo: novoCodigo() }; P.items = [it] } else if (it.url) URL.revokeObjectURL(it.url);
@@ -416,27 +421,27 @@
     if (!it) out.block.push({ t: "Adicione o print da venda no Soft Tour." }); else if (it.status === "lendo") out.block.push({ t: "Lendo o print do Soft Tour…" });
     if (!$("#ptVend").value.trim()) out.block.push({ t: "Preencha seu nome." }); if (!P.reserva.trim()) out.block.push({ t: "Preencha o PAX (nome do passageiro)." }); if (!P.os.trim()) out.block.push({ t: "Preencha a OS." });
     if (!gs.length) out.block.push({ t: "Informe como o cliente pagou e os valores." }); else if (P.pags.some(p => p.v.trim() && !(parseNum(p.v) > 0))) out.block.push({ t: "Tem um pagamento com valor que não entendi. Confira as caixinhas." });
-    for (const m of ["BRL", "USD", "EUR"]) if (gs.some(g => g.m === m) && !(cotArg(m) > 0)) out.block.push({ t: `Tem pagamento em ${MOEDAS[m].n}: informe a cotação (pesos por ${MOEDAS[m].s} 1).` });
+    for (const m of ["BRL", "USD", "EUR"]) if (usaMoeda(m) && !(cotArg(m) > 0)) out.block.push({ t: `Tem ${gs.some(g => g.m === m) ? "pagamento" : "troco"} em ${MOEDAS[m].n}: informe a cotação (pesos por ${MOEDAS[m].s} 1).` });
+    if (P.troco === "sim" && temFisico()) { const tr = troco(), din = soma(gs.filter(g => g.fis).map(g => g.ars)); if (!tr) out.block.push({ t: "Preencha o valor do troco (ou marque que não teve troco)." }); else if (tr.ars > din + .5) out.block.push({ t: "O troco está maior que o dinheiro recebido. Confira o valor e a moeda do troco." }) }
     if (it && it.status === "ok") {
       if (temFisico() && !it.foto) out.block.push({ t: "Tem dinheiro físico: tire a foto do dinheiro com o papel." }); if (temFisico() && it.fotoJa) out.block.push({ t: `Essa foto do dinheiro já foi usada no lançamento ${it.fotoJa}. Tire uma foto nova.` });
-      const l = it.lido || {}, t = totalPesos(); if (l.os && P.os.trim().replace(/^0+/, "") !== l.os && P.os.trim()) out.warn.push({ t: `⚠️ No print, a OS parece ser ${l.os}, e aqui está ${P.os.trim()}. Confira.` });
-      if (l.total > 0 && l.moeda === "ARS" && isFinite(t) && t > 0 && Math.abs(t - l.total) >= 1) out.warn.push({ t: `⚠️ No Soft Tour o total é AR$ ${brl(l.total)} e os pagamentos somam AR$ ${brl(t)}: ${t < l.total ? "faltam" : "sobram"} AR$ ${brl(Math.abs(t - l.total))}.${t < l.total ? " Se o cliente ainda vai pagar o resto, pode seguir." : " Confira os valores."}` });
-      if (it.osJa) out.warn.push({ t: `⚠️ A OS ${P.os.trim()} já foi lançada por ${it.osJa.vendedor || "?"} em ${it.osJa.quando || "?"}, código ${it.osJa.codigo}${it.osJa.total ? `, AR$ ${brl(it.osJa.total)}` : ""}. Só continue se for outro pagamento da mesma venda.` });
+      const l = it.lido || {}; if (l.os && P.os.trim().replace(/^0+/, "") !== l.os && P.os.trim()) out.warn.push({ t: `⚠️ No print, a OS parece ser ${l.os}, e aqui está ${P.os.trim()}. Confira.` });
+      if (it.osJa) out.warn.push({ t: `ℹ️ A OS ${P.os.trim()} já tem um lançamento de ${it.osJa.vendedor || "?"} em ${it.osJa.quando || "?"}, código ${it.osJa.codigo}${it.osJa.total ? `, AR$ ${brl(it.osJa.total)}` : ""}. Se é o restante do pagamento, pode seguir normal.` });
     }
     return out;
   }
   function capsArg() {
-    if (!P.items.length || P.items[0].status === "lendo") return []; const vend = $("#ptVend").value.trim(), gs = grupos(), ok = x => (x && String(x).trim()) || "[VERIFICAR]";
+    if (!P.items.length || P.items[0].status === "lendo") return []; const vend = $("#ptVend").value.trim(), gs = grupos(), tr = troco(), ok = x => (x && String(x).trim()) || "[VERIFICAR]";
     const linha = g => { const s = MOEDAS[g.m].s, um = g.vs.length === 1; return `• ${g.f}${um ? "" : ` (${g.vs.length} pagamentos)`}: ${g.vs.map(v => `${s} ${brl(v)}`).join(" + ")}${um ? "" : ` = ${s} ${brl(g.tot)}`}${g.m === "ARS" ? "" : ` (AR$ ${brl(g.ars)})`}` };
-    const cots = ["BRL", "USD", "EUR"].filter(m => gs.some(g => g.m === m)).map(m => `${MOEDAS[m].s} 1 = AR$ ${brl(cotArg(m))}`);
-    return [[`*${(SET().find(x => x.id === P.tipo) || {}).titulo || "VENDA"}*`, `*VENDEDOR:* ${ok(vend)}`, `*PAX:* ${ok(P.reserva)}`, `*OS:* ${ok(P.os)}`, `*DATA:* ${hoje()}`, "*PAGAMENTO:*", ...gs.map(linha), ...(cots.length ? [`*COTAÇÃO:* ${cots.join(" | ")}`] : []), `*TOTAL:* AR$ ${brl(totalPesos())}`, `*RECEBIDO POR:* ${ok(P.rec.trim() || vend)}`, ...(P.obs.trim() ? [`*OBS:* ${P.obs.trim()}`] : []), `*CÓDIGO:* ${P.items[0].codigo}`].join("\n").toLocaleUpperCase("pt-BR")];
+    const cots = ["BRL", "USD", "EUR"].filter(usaMoeda).map(m => `${MOEDAS[m].s} 1 = AR$ ${brl(cotArg(m))}`);
+    return [[`*${(SET().find(x => x.id === P.tipo) || {}).titulo || "VENDA"}*`, `*VENDEDOR:* ${ok(vend)}`, `*PAX:* ${ok(P.reserva)}`, `*OS:* ${ok(P.os)}`, `*DATA:* ${hoje()}`, "*PAGAMENTO:*", ...gs.map(linha), ...(cots.length ? [`*COTAÇÃO:* ${cots.join(" | ")}`] : []), ...(tr ? [`*TROCO:* ${MOEDAS[tr.m].s} ${brl(tr.v)}${tr.m === "ARS" ? "" : ` (AR$ ${brl(tr.ars)})`}`] : []), `*TOTAL${tr ? " (já sem o troco)" : ""}:* AR$ ${brl(totalPesos())}`, `*RECEBIDO POR:* ${ok(P.rec.trim() || vend)}`, ...(P.obs.trim() ? [`*OBS:* ${P.obs.trim()}`] : []), `*CÓDIGO:* ${P.items[0].codigo}`].join("\n").toLocaleUpperCase("pt-BR")];
   }
-  /* Registra a venda num documento e, se teve dinheiro físico, um documento por moeda (BU-XXXXXX-USD) para a aba Caixa conferir.
+  /* Registra a venda num documento e, se teve dinheiro físico, um documento por moeda (BU-XXXXXX-USD) e um para o troco (BU-XXXXXX-TROCO) para a aba Caixa conferir.
      Os do caixa não têm criadoEm, para não aparecerem na lista de lançamentos. */
   async function registraArg(it) {
-    const em = new Date().toISOString(), vend = $("#ptVend").value.trim(), gs = grupos(), tot = Math.round(totalPesos() * 100) / 100, c = it.codigo, fis = {};
-    gs.filter(g => g.fis).forEach(g => fis[g.m] = g.tot); const base = { uid: uid(), vendedor: vend, venda: P.tipo, reserva: P.reserva.trim(), os: P.os.trim(), recebidoPor: P.rec.trim() || vend };
-    const d = Object.assign({}, base, { equipe: "", agencia: "", numVenda: "", valorComissionado: null, pagador: P.reserva.trim(), valor: null, valorOriginal: "", moeda: "ARS", valorPesos: tot, forma: gs.map(g => g.f).join(" + "), pagamentos: gs.map(g => ({ forma: g.f, moeda: g.m, valores: g.vs, total: g.tot, pesos: Math.round(g.ars * 100) / 100 })), cotacao: ["BRL", "USD", "EUR"].filter(m => gs.some(g => g.m === m)).map(m => `${MOEDAS[m].s} ${P["c" + m]}`).join(" | "), obs: P.obs.trim(),
+    const em = new Date().toISOString(), vend = $("#ptVend").value.trim(), gs = grupos(), tot = Math.round(totalPesos() * 100) / 100, c = it.codigo, tr = troco(), fis = {};
+    gs.filter(g => g.fis).forEach(g => fis[g.m] = { m: g.m, v: g.tot }); if (tr) fis.TROCO = { m: tr.m, v: -tr.v, troco: true }; /* o troco sai do caixa: valor negativo */ const base = { uid: uid(), vendedor: vend, venda: P.tipo, reserva: P.reserva.trim(), os: P.os.trim(), recebidoPor: P.rec.trim() || vend };
+    const d = Object.assign({}, base, { equipe: "", agencia: "", numVenda: "", valorComissionado: null, pagador: P.reserva.trim(), valor: null, valorOriginal: "", moeda: "ARS", valorPesos: tot, forma: gs.map(g => g.f).join(" + "), pagamentos: gs.map(g => ({ forma: g.f, moeda: g.m, valores: g.vs, total: g.tot, pesos: Math.round(g.ars * 100) / 100 })), cotacao: ["BRL", "USD", "EUR"].filter(usaMoeda).map(m => `${MOEDAS[m].s} ${P["c" + m]}`).join(" | "), obs: P.obs.trim(), troco: tr ? { moeda: tr.m, valor: tr.v, pesos: Math.round(tr.ars * 100) / 100 } : null,
       softOs: (it.lido || {}).os || "", softTotal: (it.lido || {}).total || null, dataComp: hoje(), parte: "1/1", hash: it.hash || "", fotoHash: temFisico() ? it.fotoHash : "", caixaMoedas: Object.keys(fis), txid: "", autorizadoPor: "", preenchidoPeloVendedor: [], legenda: capsArg()[0] || "", atualizadoEm: em });
     if (!it.salvo) { d.criadoEm = em; d.dia = hoje(); it.dia = d.dia; it.em = em } else d.editado = true;
     try {
@@ -444,8 +449,8 @@
       await col(c).set(d, { merge: true }); it.salvo = true; it.cx = it.cx || {};
       for (const m of new Set([...Object.keys(it.cx), ...Object.keys(fis)])) {
         if (!(m in fis)) { await col(`${c}-${m}`).set({ dinheiro: false, caixaStatus: "cancelado" }, { merge: true }); delete it.cx[m]; continue }
-        const x = Object.assign({}, base, { dinheiro: true, codigoVenda: c, moeda: m, valorMoeda: fis[m], valorPesos: Math.round(fis[m] * cotArg(m) * 100) / 100, cotacao: m === "ARS" ? "" : P["c" + m], fotoMini: it.mini || "", dia: it.dia, lancadoEm: it.em }); if (it.cx[m] !== fis[m]) x.caixaStatus = "pendente";
-        await col(`${c}-${m}`).set(x, { merge: true }); it.cx[m] = fis[m];
+        const x = Object.assign({}, base, { dinheiro: true, troco: !!fis[m].troco, codigoVenda: c, moeda: fis[m].m, valorMoeda: fis[m].v, valorPesos: Math.round(fis[m].v * cotArg(fis[m].m) * 100) / 100, cotacao: fis[m].m === "ARS" ? "" : P["c" + fis[m].m], fotoMini: it.mini || "", dia: it.dia, lancadoEm: it.em }); const chave = fis[m].m + fis[m].v; if (it.cx[m] !== chave) x.caixaStatus = "pendente";
+        await col(`${c}-${m}`).set(x, { merge: true }); it.cx[m] = chave;
       }
       it.regErr = "";
     } catch (e) { it.regErr = "Não registrou o código (" + (e.code || e.message || e) + "). Copie de novo; se continuar, avise o Vitor." }
@@ -762,7 +767,7 @@
   function baixaCsv() {
     const cols = [["Data e hora", r => fmtQuando(r.criadoEm)], ["Código", r => r.codigo], ["Vendedor", r => r.vendedor], ["Equipe", r => r.equipe], ["Venda", r => nomeSetor(r.venda)], ["Agência", r => r.agencia], ["Nº da venda", r => r.numVenda], ["Reserva", r => r.reserva], ["Pagador", r => r.pagador],
       ["Valor (R$)", r => r.valor != null ? brl(r.valor) : ""], ["Valor comissionado (R$)", r => r.valorComissionado != null ? brl(r.valorComissionado) : ""], ["Valor no comprovante", r => r.valorOriginal], ["Moeda", r => r.moeda], ["Forma", r => r.forma], ["Data do comprovante", r => r.dataComp], ["Parte", r => r.parte ? "'" + r.parte : ""], ["Autorizado por", r => r.autorizadoPor],
-      ["Vendedor preencheu", r => (r.preenchidoPeloVendedor || []).join(", ")], ["Corrigido depois", r => r.editado ? "sim" : ""], ...(novo() ? [["OS", r => r.os], ["Recebido por", r => r.recebidoPor], ["Total em pesos (AR$)", r => r.valorPesos != null ? brl(r.valorPesos) : ""], ["Pagamentos", r => (r.pagamentos || []).map(p => `${p.forma}: ${p.valores.map(brl).join(" + ")}`).join(" | ")], ["Cotação", r => r.cotacao], ["Obs", r => r.obs]] : []), ["Legenda", r => r.legenda]];
+      ["Vendedor preencheu", r => (r.preenchidoPeloVendedor || []).join(", ")], ["Corrigido depois", r => r.editado ? "sim" : ""], ...(novo() ? [["OS", r => r.os], ["Recebido por", r => r.recebidoPor], ["Total em pesos (AR$)", r => r.valorPesos != null ? brl(r.valorPesos) : ""], ["Pagamentos", r => (r.pagamentos || []).map(p => `${p.forma}: ${p.valores.map(brl).join(" + ")}`).join(" | ")], ["Troco", r => r.troco ? `${MOEDAS[r.troco.moeda].s} ${brl(r.troco.valor)}` : ""], ["Cotação", r => r.cotacao], ["Obs", r => r.obs]] : []), ["Legenda", r => r.legenda]];
     const q = v => { v = String(v == null ? "" : v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v };
     const csv = "\ufeff" + [cols.map(c => c[0]).join(";"), ...LROWS.map(r => cols.map(c => q(c[1](r))).join(";"))].join("\r\n");
     const dia = $("#ptLDia").value || "todos"; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `lancamentos-portal-${dia}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1000);
@@ -775,7 +780,7 @@
     if (perfil().master) { $("#ptZerar").hidden = false; $("#ptZerar").addEventListener("click", () => zerar(1)); $("#ptZBox").addEventListener("click", e => { if (e.target.id === "ptZOk") zerar(2); if (e.target.id === "ptZNo") $("#ptZBox").hidden = true }) } $("#ptLDia").addEventListener("change", renderLanc);
     $("#ptLBody").addEventListener("click", async e => { const b = e.target.closest("[data-lix]"); if (!b) return; e.stopPropagation(); const c = b.dataset.lix;
       if (b.dataset.conf !== "1") { b.dataset.conf = "1"; b.textContent = "Excluir " + c + "?"; b.classList.add("on"); setTimeout(() => { if (b.isConnected && b.dataset.conf === "1") { b.dataset.conf = ""; b.textContent = "🗑"; b.classList.remove("on") } }, 5000); return }
-      b.disabled = true; b.textContent = "Excluindo…"; try { const lx = LANC.find(r => r.codigo === c) || {}, din = lx.dinheiro || (lx.caixaMoedas || []).length; await fsx().doc("lancamentos/" + c).delete(); if (din) await Promise.all(["FOTO", ...(lx.os ? ["ARS", "BRL", "USD", "EUR"] : [])].map(x => fsx().doc("lancamentos/" + c + "-" + x).delete().catch(() => {}))); LANC = LANC.filter(r => r.codigo !== c); renderLanc() } catch (er) { b.disabled = false; b.textContent = "Não consegui (" + (er.code || er.message || er) + ")" } }, true);
+      b.disabled = true; b.textContent = "Excluindo…"; try { const lx = LANC.find(r => r.codigo === c) || {}, din = lx.dinheiro || (lx.caixaMoedas || []).length; await fsx().doc("lancamentos/" + c).delete(); if (din) await Promise.all(["FOTO", ...(lx.os ? ["ARS", "BRL", "USD", "EUR", "TROCO"] : [])].map(x => fsx().doc("lancamentos/" + c + "-" + x).delete().catch(() => {}))); LANC = LANC.filter(r => r.codigo !== c); renderLanc() } catch (er) { b.disabled = false; b.textContent = "Não consegui (" + (er.code || er.message || er) + ")" } }, true);
     $("#ptLBody").addEventListener("click", e => { const tr = e.target.closest("tr[data-c]"); if (!tr) return; const nx = tr.nextElementSibling; if (nx && nx.classList.contains("pt-lleg")) nx.hidden = !nx.hidden });
   }
   async function renderLanc() {
