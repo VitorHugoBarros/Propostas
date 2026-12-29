@@ -164,9 +164,9 @@
   const comissionado = () => P.comMesmo ? totalComp() : parseNum(P.com);
   let seq = 0, built = false;
   const perfil = () => SIM ? SIM.p : (window.BRUSH && window.BRUSH.perfil) || {};
-  /* Novidades em teste (7 setores, código escondido, dinheiro e caixa): só o master vê.
-     Para liberar para todos, quando o Vitor pedir: LIBERADO = true (antes, conferir as marcações na aba Equipe e as regras do Firestore para o Pedro). */
-  let LIBERADO = false; window.PORTAL_LIBERADO = LIBERADO;
+  /* Liberado para todos em 29/12/2026, a pedido do Vitor (7 setores, código escondido, dinheiro físico, vendas por equipe).
+     Para voltar atrás numa emergência: LIBERADO = false (só o master continua vendo). */
+  let LIBERADO = true; window.PORTAL_LIBERADO = LIBERADO;
   const semSetor = () => novo() && !tiposPermitidos().length;
   const podeCaixa = () => !!(perfil().master || (LIBERADO && perfil().caixa)); // Pedro: marcar caixa = true no cadastro dele
   const novo = () => LIBERADO || !!perfil().master;
@@ -278,7 +278,7 @@
       .pt-mini{font-size:12px;color:var(--muted)}
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pt-fields input.vf{background:#3a2a05}:root:not([data-theme="light"]) .pt-msg.w{background:#2b2111;color:#ffd591}:root:not([data-theme="light"]) .pt-msg.x{background:#2a1215;color:#ffa39e}}
     </style>
-    ${SIM ? `<div class="pt-sim"><span>👁 Você está vendo o Portal como <b>${esc(SIM.p.nome)}</b> vai ver quando você liberar. ${SIM.p.acesso === "orcamentos" ? "<b>Atenção:</b> na Equipe, essa pessoa está como “Só orçamentos”, então não entra no Portal. " : ""}Aqui nada é registrado.</span><button type="button" id="ptSimSai">Voltar para o meu ADM</button></div>` : ""}
+    ${SIM ? `<div class="pt-sim"><span>👁 Você está vendo o Portal como <b>${esc(SIM.p.nome)}</b> vê. ${SIM.p.acesso === "orcamentos" ? "<b>Atenção:</b> na Equipe, essa pessoa está como “Só orçamentos”, então não entra no Portal. " : ""}Aqui nada é registrado.</span><button type="button" id="ptSimSai">Voltar para o meu ADM</button></div>` : ""}
     <nav class="pt-sub" role="tablist"><button type="button" role="tab" data-sub="vendas" aria-selected="true">Lançar vendas</button><button type="button" role="tab" data-sub="postits" aria-selected="false">Post-its <span class="pt-badge" id="ptPostBadge" hidden></span></button>${podeCaixa() ? `<button type="button" role="tab" data-sub="caixa" aria-selected="false">💵 Caixa <span class="pt-badge" id="ptCaixaBadge" hidden></span></button>` : ""}</nav>
     <div id="ptVendasWrap">
     <div class="pt-grid${novo() ? " pt-segue" : ""}">
@@ -823,7 +823,7 @@
     const el = $("#ptLResB"); if (!el) return; const g = new Map();
     rows.forEach(r => { const k = r.venda === "taxas" ? "Taxas de embarque" : nomeU(r.uid) || r.vendedor || "?"; const x = g.get(k) || { n: 0, r: 0, p: 0 }; x.n++; if (r.valorPesos != null) x.p += r.valorPesos; else x.r += r.valor || 0; g.set(k, x) });
     el.innerHTML = g.size ? `<table class="t pt-lt"><thead><tr><th>Vendedor</th><th>Lançamentos</th><th>Em reais</th><th>Em pesos</th></tr></thead><tbody>${[...g].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => `<tr><td>${esc(k)}</td><td>${x.n}</td><td>${x.r ? "R$ " + brl(x.r) : "-"}</td><td>${x.p ? "AR$ " + brl(x.p) : "-"}</td></tr>`).join("")}</tbody></table>` : `<p class="pt-mini">Nada nesse filtro.</p>`;
-    const f = filtroEq(), n = $("#ptLEqN"), sv = $("#ptLSup").value; n.textContent = soEquipe() ? (f.size > 1 ? "Aqui aparecem as suas vendas e as dos vendedores da sua equipe." : "Nenhum vendedor está ligado a você ainda. Fale com o Vitor.") : sv === "sem" ? "Vendedores sem supervisor marcado na aba Equipe: nenhum supervisor vê as vendas deles." : sv ? `É exatamente isto que ${nomeU(sv)} vai ver quando você liberar.` : "";
+    const f = filtroEq(), n = $("#ptLEqN"), sv = $("#ptLSup").value; n.textContent = soEquipe() ? (f.size > 1 ? "Aqui aparecem as suas vendas e as dos vendedores da sua equipe." : "Nenhum vendedor está ligado a você ainda. Fale com o Vitor.") : sv === "sem" ? "Vendedores sem supervisor marcado na aba Equipe: nenhum supervisor vê as vendas deles." : sv ? `É exatamente isto que ${nomeU(sv)} vê.` : "";
   }
   // supervisor: busca no banco só as vendas da equipe dele (em blocos de 30 pessoas), pelo dia escolhido
   let eqOffs = [];

@@ -478,7 +478,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
       </div>
       <p class="hint">O acesso já fica liberado. Mande o e-mail e a <b>senha provisória</b> para a pessoa pelo WhatsApp (o sistema monta a mensagem). Ela também recebe um e-mail com link para criar a senha, mas e-mails da empresa às vezes ficam presos no filtro. Depois de entrar, ela troca a senha em <b>Meu perfil</b>.</p>
       <p class="status" id="nvSt"></p><div id="nvMsg" hidden></div></details>
-    ${window.BRUSH.perfil.master?`<p class="hint" style="border-left:3px solid #e6007a;padding-left:10px"><b>🧪 Novo, só você vê:</b> em <b>Pode lançar</b>, clique nos setores de cada pessoa. Pode marcar mais de um, e salva na hora. <b>Taxas</b> só dá para marcar em supervisores. Por enquanto não muda nada para eles: só começa a valer quando você pedir para liberar.</p>`:""}
+    ${window.BRUSH.perfil.master?`<p class="hint" style="border-left:3px solid #e6007a;padding-left:10px">Em <b>Pode lançar</b>, clique nos setores de cada pessoa. Pode marcar mais de um, e salva na hora. <b>Taxas</b> só dá para marcar em supervisores. A mudança vale assim que a pessoa recarregar a página. Só você vê esta coluna.</p>`:""}
     <div id="eqBody"></div>
     <div id="cvBox" hidden style="margin-top:18px"><h3>Convite enviado · aguardando o primeiro acesso</h3>
       <p class="hint">Essas pessoas já receberam o link para criar a senha. Assim que entrarem pela primeira vez, passam para a lista acima com o acesso liberado.</p>
@@ -494,7 +494,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
     const sups=rows.filter(r=>pap(r)==="supervisor");
     const nvSup=q$("#nvSup"),keep=nvSup.value;nvSup.innerHTML='<option value="">— nenhum —</option>'+sups.map(x=>`<option value="${e(x.id)}">${e(x.nome)}</option>`).join("");nvSup.value=keep;
     const MST=!!window.BRUSH.perfil.master;const SEMAUT=MST||!!window.PORTAL_LIBERADO;if(q$("#eqAutH"))q$("#eqAutH").hidden=SEMAUT;
-    const VD=r=>!MST?"":`<td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<div class="eq-vd">${window.SETORES.map(x=>{const trava=x.id==="taxas"&&pap(r)!=="supervisor",on=!trava&&window.setoresDe(r).includes(x.id);return`<button type="button" data-vd="${x.id}" aria-pressed="${on}"${trava?' disabled title="Só supervisores lançam taxas"':""}>${on?"✓ ":""}${x.nome}</button>`}).join("")}</div>${Array.isArray(r.vende)?(r.vende.length?"":'<span class="eq-falta">Nenhum setor marcado</span>'):'<span class="meta">ainda não conferido</span>'}<button type="button" class="eq-verc" data-verc>👁 Ver como vai ficar</button>`}</td>`;
+    const VD=r=>!MST?"":`<td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<div class="eq-vd">${window.SETORES.map(x=>{const trava=x.id==="taxas"&&pap(r)!=="supervisor",on=!trava&&window.setoresDe(r).includes(x.id);return`<button type="button" data-vd="${x.id}" aria-pressed="${on}"${trava?' disabled title="Só supervisores lançam taxas"':""}>${on?"✓ ":""}${x.nome}</button>`}).join("")}</div>${Array.isArray(r.vende)?(r.vende.length?"":'<span class="eq-falta">Nenhum setor marcado</span>'):'<span class="meta">padrão do setor</span>'}<button type="button" class="eq-verc" data-verc>👁 Ver como essa pessoa vê</button>`}</td>`;
     const ROW=r=>`<tr data-u="${e(r.id)}"><td>${e(r.nome)}${isM(r)?' <span class="meta">(master)</span>':""}</td><td>${e(r.email)}</td><td>${e(r.whats||"—")}</td>
       <td><select data-f="tipo"><option value="agencias"${r.tipo==="agencias"?" selected":""}>Agências</option><option value="fisico"${r.tipo==="fisico"?" selected":""}>Físico</option></select></td>${VD(r)}
       <td>${isM(r)||r.admin?'<span class="meta">Tudo</span>':`<select data-f="acesso">${[["ambos","Orçamentos e Portal"],["orcamentos","Só orçamentos"],["portal","Só Portal do vendedor"]].map(([v,t])=>`<option value="${v}"${(r.acesso||"ambos")===v?" selected":""}>${t}</option>`).join("")}</select>`}</td>
@@ -503,7 +503,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
       <td>${pap(r)==="vendedor"?`<select data-f="sup"><option value="">— nenhum —</option>${sups.map(x=>`<option value="${e(x.id)}"${r.sup===x.id?" selected":""}>${e(x.nome)}</option>`).join("")}</select>`:'<span class="meta">—</span>'}</td>
       <td><select data-f="ativo"><option value="1"${r.ativo?" selected":""}>Liberado</option><option value="0"${!r.ativo?" selected":""}>${!r.ativo&&!r.liberadoEm?"Aguardando":"Inativo"}</option></select></td><td>${e((r.criadoEm||"").slice(0,10).split("-").reverse().join("/"))}</td>
       <td>${isM(r)||r.id===auth.currentUser.uid?"":`<button class="btn sm ghost danger" type="button" data-del>Excluir</button>`}</td></tr>`;
-    const HEAD=`<thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th>${MST?"<th>Pode lançar 🧪</th>":""}<th>Pode usar</th>${SEMAUT?"":"<th>Autoriza mês anterior</th>"}<th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead>`;
+    const HEAD=`<thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Setor</th>${MST?"<th>Pode lançar</th>":""}<th>Pode usar</th>${SEMAUT?"":"<th>Autoriza mês anterior</th>"}<th>Tipo de acesso</th><th>Supervisor</th><th>Acesso</th><th>Cadastro</th><th></th></tr></thead>`;
     const esp=rows.filter(r=>!r.ativo&&!r.liberadoEm&&!r.inativadoEm),lib=rows.filter(r=>r.ativo),ina=rows.filter(r=>!r.ativo&&(r.liberadoEm||r.inativadoEm));
     const ACT=(r,html)=>{const s=ROW(r).replace(/<td>(?:<button class="btn sm ghost danger" type="button" data-del>Excluir<\/button>)?<\/td><\/tr>$/,"<td></td></tr>");const k=s.indexOf("</td>");return s.slice(0,k)+`<div class="eq-acts">${html}</div>`+s.slice(k)};
     const ROWW=r=>ACT(r,`<button class="btn sm eq-libbtn" type="button" data-lib>✓ Liberar acesso</button><button class="btn sm ghost danger" type="button" data-del>Recusar</button>`);
@@ -2261,7 +2261,7 @@ window.__startLive=initLive;
 })();
 </script>
 
-<script src="portal.js?v=51"></script>
+<script src="portal.js?v=52"></script>
 <script src="postits.js?v=1"></script><script src="caixa.js?v=4"></script>
 </body>
 </html>
