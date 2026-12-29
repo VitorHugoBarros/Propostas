@@ -248,6 +248,7 @@
       .pg-v{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px}.pg-i{display:flex;align-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--surface);overflow:hidden}.pg-i span{padding-left:8px;font-size:12px;color:var(--muted)}.pg-i input{border:0!important;background:none!important;padding:8px 4px!important;flex:1;min-width:0}.pg-i input:focus{outline:none!important;box-shadow:none!important}.pg-i:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.pg-i button{border:0;background:none;color:var(--muted);cursor:pointer;padding:8px;font:inherit}.pg-m{justify-self:start;font:inherit;font-size:12.5px;background:none;border:0;padding:2px 0;color:var(--accent);cursor:pointer;text-decoration:underline}
       /* a caixa das legendas acompanha a tela (só em tela larga, com as duas colunas lado a lado) */
       @media (min-width:901px){.pt-segue>.pane:nth-child(2){position:sticky;top:56px}.pt-segue.pt-arg>.pane:nth-child(2){max-height:calc(100vh - 68px);overflow-y:auto}.pt-segue.pt-arg>.pane:nth-child(2)>.pane-h{position:sticky;top:0;z-index:2;background:var(--surface)}}
+      .pt-res summary{cursor:pointer;font-weight:600;font-size:13.5px}
       .pg-c{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.pg-c .pg-i{color:var(--ink)}.pg-c .pg-i.falta{border-color:#d48806;box-shadow:0 0 0 1px #d48806}
       .pg-a{display:flex;flex-wrap:wrap;gap:6px}.pg-a button{font:inherit;font-size:12.5px;padding:6px 10px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);cursor:pointer}.pg-a button.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}.pg-a button:hover{border-color:var(--accent)}.pg-t{font-size:15px;font-weight:700;display:flex;justify-content:space-between}
       .pt-opc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
@@ -298,9 +299,10 @@
       <section class="pane"><div class="pane-h"><h2>Legendas</h2><span style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 12px;align-items:center"><span class="count" id="ptCount"></span><button class="btn sm" type="button" id="ptUpd">↻ Atualizar legendas</button><button type="button" id="ptSlack" class="pt-slack" hidden><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg><span id="ptSlackT">Postar no Slack</span></button><button type="button" id="ptClear" class="pt-clear">Nova venda (limpar)</button></span></div>
         <div class="sec"><div id="ptTop"></div><div id="ptList"><p class="hint">Os comprovantes que você adicionar aparecem aqui, com a legenda pronta para copiar.</p></div></div></section>
     </div>
-    <section class="pane" id="ptLanc" hidden style="margin-top:18px"><div class="pane-h"><h2>Lançamentos pelo portal</h2><span class="count" id="ptLInfo"></span></div>
+    <section class="pane" id="ptLanc" hidden style="margin-top:18px"><div class="pane-h"><h2 id="ptLTit">Lançamentos pelo portal</h2><span class="count" id="ptLInfo"></span></div>
       <div class="sec"><p class="hint">Toda legenda copiada ou enviada pelo portal fica registrada aqui com o código dela. Para conferir uma venda do grupo, busque o código: se ele não aparecer, a legenda não saiu do portal. Clique numa linha para ver a legenda original.</p>
         <div class="pt-row" style="margin-bottom:10px"><label class="pt-mini" style="display:grid;gap:4px">Buscar (código, vendedor, reserva, pagador)<input id="ptLBusca" class="pt-in" placeholder="ex.: BU-7K3P9X"></label><label class="pt-mini" style="display:grid;gap:4px">Dia (deixe vazio para todos)<input id="ptLDia" class="pt-in" type="date"></label></div>
+        ${novo() ? `<div class="pt-row" style="margin-bottom:10px"><label class="pt-mini" style="display:grid;gap:4px" id="ptLSupL" hidden>Equipe de qual supervisor<select id="ptLSup" class="pt-in"></select></label><label class="pt-mini" style="display:grid;gap:4px">Vendedor<select id="ptLVen" class="pt-in"><option value="">Todos</option></select></label></div><p class="pt-mini" id="ptLEqN" style="margin:0 0 10px"></p><details id="ptLRes" class="pt-res" style="margin-bottom:12px"><summary>Resumo por vendedor</summary><div id="ptLResB" style="overflow:auto;margin-top:8px"></div></details>` : ""}
         <div class="pt-acts" style="margin-bottom:10px"><button class="btn sm" type="button" id="ptLCsv">Baixar planilha (Excel)</button><span class="pt-mini" style="align-self:center">Baixa os lançamentos que estão na lista, com o filtro de dia e busca que estiver acima.</span><button class="btn sm ghost danger" type="button" id="ptZerar" hidden style="margin-left:auto">Zerar todos os lançamentos</button></div>
         <div id="ptZBox" class="pt-msg x" hidden></div>
         <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th><th></th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>
@@ -781,6 +783,35 @@
 
   /* ---------- lista e conferência (admins e quem autoriza) ---------- */
   let LANC = [], lancOff = null, LROWS = [];
+  /* Quem vê o quê nos lançamentos: admin vê tudo; supervisor vê as dele e as dos vendedores ligados a ele na aba Equipe (campo sup).
+     O supervisor só passa a ver quando LIBERADO = true. O master pode escolher um supervisor e ver exatamente a lista dele. */
+  let US = [];
+  const soEquipe = () => novo() && !perfil().admin && !perfil().master && perfil().papel === "supervisor";
+  const vePortalLanc = () => LIBERADO && !perfil().admin && !perfil().master ? soEquipe() : podeAutorizar();
+  const timeDe = sup => [sup, ...US.filter(u => u.sup === sup).map(u => u.id)];
+  const nomeU = id => (US.find(u => u.id === id) || {}).nome || "";
+  const filtroEq = () => { const v = $("#ptLSup") ? $("#ptLSup").value : ""; if (soEquipe()) return new Set(timeDe(uid())); if (!v) return null; if (v === "sem") return new Set(US.filter(u => !u.sup && !u.admin && (u.papel || "vendedor") === "vendedor").map(u => u.id)); return new Set(timeDe(v)) };
+  async function carregaUs() { try { const s = await fsx().collection("usuarios").get(); US = s.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(u => u.ativo).sort((a, b) => String(a.nome).localeCompare(String(b.nome))) } catch (e) {} }
+  function pintaVen() { const el = $("#ptLVen"); if (!el) return; const f = filtroEq(), v = el.value, l = US.filter(u => !f || f.has(u.id)); el.innerHTML = `<option value="">Todos (${l.length})</option>` + l.map(u => `<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join(""); el.value = l.some(u => u.id === v) ? v : "" }
+  async function iniciaEq() {
+    if (!$("#ptLVen")) return; await carregaUs(); const mostra = !soEquipe(); $("#ptLSupL").hidden = !mostra;
+    const sups = US.filter(u => !u.admin && u.papel === "supervisor"), sem = US.filter(u => !u.sup && !u.admin && (u.papel || "vendedor") === "vendedor").length; const v = $("#ptLSup").value;
+    $("#ptLSup").innerHTML = `<option value="">Todos</option>` + sups.map(u => `<option value="${esc(u.id)}">${esc(u.nome)} (${timeDe(u.id).length - 1} vendedor${timeDe(u.id).length === 2 ? "" : "es"})</option>`).join("") + (sem ? `<option value="sem">Sem supervisor (${sem})</option>` : ""); $("#ptLSup").value = v; pintaVen();
+    $("#ptLSup").onchange = () => { pintaVen(); renderLanc() }; $("#ptLVen").onchange = renderLanc;
+  }
+  function resumo(rows) {
+    const el = $("#ptLResB"); if (!el) return; const g = new Map();
+    rows.forEach(r => { const k = r.venda === "taxas" ? "Taxas de embarque" : nomeU(r.uid) || r.vendedor || "?"; const x = g.get(k) || { n: 0, r: 0, p: 0 }; x.n++; if (r.valorPesos != null) x.p += r.valorPesos; else x.r += r.valor || 0; g.set(k, x) });
+    el.innerHTML = g.size ? `<table class="t pt-lt"><thead><tr><th>Vendedor</th><th>Lançamentos</th><th>Em reais</th><th>Em pesos</th></tr></thead><tbody>${[...g].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => `<tr><td>${esc(k)}</td><td>${x.n}</td><td>${x.r ? "R$ " + brl(x.r) : "-"}</td><td>${x.p ? "AR$ " + brl(x.p) : "-"}</td></tr>`).join("")}</tbody></table>` : `<p class="pt-mini">Nada nesse filtro.</p>`;
+    const f = filtroEq(), n = $("#ptLEqN"), sv = $("#ptLSup").value; n.textContent = soEquipe() ? (f.size > 1 ? "Aqui aparecem as suas vendas e as dos vendedores da sua equipe." : "Nenhum vendedor está ligado a você ainda. Fale com o Vitor.") : sv === "sem" ? "Vendedores sem supervisor marcado na aba Equipe: nenhum supervisor vê as vendas deles." : sv ? `É exatamente isto que ${nomeU(sv)} vai ver quando você liberar.` : "";
+  }
+  // supervisor: busca no banco só as vendas da equipe dele (em blocos de 30 pessoas), pelo dia escolhido
+  let eqOffs = [];
+  function ouveEquipe() {
+    eqOffs.forEach(f => f()); eqOffs = []; const ids = timeDe(uid()), dia = $("#ptLDia").value ? $("#ptLDia").value.split("-").reverse().join("/") : "", partes = {}; LANC = [];
+    for (let i = 0; i < ids.length; i += 30) { let q = fsx().collection("lancamentos").where("uid", "in", ids.slice(i, i + 30)); if (dia) q = q.where("dia", "==", dia);
+      eqOffs.push(q.limit(1000).onSnapshot(s => { partes[i] = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())).filter(r => r.criadoEm); LANC = Object.values(partes).flat().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))); renderLanc() }, e => { $("#ptLInfo").textContent = "Não consegui ler as vendas da equipe (" + (e.code || e.message || e) + ")." })) }
+  }
   const podeExcluir = () => { const p = perfil(); return !!(p.master || p.admin) };
   async function zerar(passo) {
     const box = $("#ptZBox"); const col = n => fsx().collection(n);
@@ -800,9 +831,11 @@
     const dia = $("#ptLDia").value || "todos"; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `lancamentos-portal-${dia}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1000);
   }
   function buildLanc() {
-    const box = $("#ptLanc"); if (!box) return; const ok = podeAutorizar(); box.hidden = !ok; if (!ok) return setTimeout(buildLanc, 3000);
+    const box = $("#ptLanc"); if (!box) return; const ok = vePortalLanc(); box.hidden = !ok; if (!ok) return setTimeout(buildLanc, 3000);
     if (lancOff || !fsx()) return; { const d = new Date(); $("#ptLDia").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
-    try { lancOff = fsx().collection("lancamentos").orderBy("criadoEm", "desc").limit(800).onSnapshot(s => { LANC = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())); renderLanc() }, e => { $("#ptLInfo").textContent = "Não consegui ler os lançamentos (" + (e.code || e.message || e) + ")." }) } catch (e) {}
+    iniciaEq().then(() => { if (soEquipe()) ouveEquipe(); else renderLanc() });
+    if (soEquipe()) { lancOff = () => {}; $("#ptLTit").textContent = "Vendas da minha equipe"; $("#ptLDia").addEventListener("change", ouveEquipe) }
+    else try { lancOff = fsx().collection("lancamentos").orderBy("criadoEm", "desc").limit(800).onSnapshot(s => { LANC = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())); renderLanc() }, e => { $("#ptLInfo").textContent = "Não consegui ler os lançamentos (" + (e.code || e.message || e) + ")." }) } catch (e) {}
     $("#ptLBusca").addEventListener("input", renderLanc); $("#ptLCsv").addEventListener("click", baixaCsv);
     if (perfil().master) { $("#ptZerar").hidden = false; $("#ptZerar").addEventListener("click", () => zerar(1)); $("#ptZBox").addEventListener("click", e => { if (e.target.id === "ptZOk") zerar(2); if (e.target.id === "ptZNo") $("#ptZBox").hidden = true }) } $("#ptLDia").addEventListener("change", renderLanc);
     $("#ptLBody").addEventListener("click", async e => { const b = e.target.closest("[data-lix]"); if (!b) return; e.stopPropagation(); const c = b.dataset.lix;
@@ -812,10 +845,11 @@
   }
   async function renderLanc() {
     const q = norm($("#ptLBusca").value.trim()), dIn = $("#ptLDia").value; const dia = dIn ? dIn.split("-").reverse().join("/") : "";
-    let rows = LANC.filter(r => (!dia || r.dia === dia) && (!q || norm([r.codigo, r.vendedor, r.reserva, r.pagador, r.agencia, r.forma, r.os, r.produto, r.destino].join(" ")).includes(q)));
+    const fe = filtroEq(), fv = $("#ptLVen") ? $("#ptLVen").value : "", podeVer = r => (!fe || fe.has(r.uid)) && (!fv || r.uid === fv);
+    let rows = LANC.filter(r => podeVer(r) && (!dia || r.dia === dia) && (!q || norm([r.codigo, r.vendedor, r.reserva, r.pagador, r.agencia, r.forma, r.os, r.produto, r.destino].join(" ")).includes(q)));
     const cod = $("#ptLBusca").value.trim().toUpperCase().replace(/^BU-?/, "BU-");
-    if (!rows.length && /^BU-[A-Z0-9]{6}$/.test(cod)) { try { const d = await fsx().doc("lancamentos/" + cod).get(); if (d.exists) rows = [Object.assign({ codigo: d.id }, d.data())] } catch (e) {} }
-    LROWS = rows; const tot = rows.reduce((s, r) => s + (r.valor || 0), 0), totP = rows.reduce((s, r) => s + (r.valorPesos || 0), 0);
+    if (!rows.length && /^BU-[A-Z0-9]{6}$/.test(cod)) { try { const d = await fsx().doc("lancamentos/" + cod).get(); if (d.exists && podeVer(d.data())) rows = [Object.assign({ codigo: d.id }, d.data())] } catch (e) {} }
+    LROWS = rows; resumo(rows); const tot = rows.reduce((s, r) => s + (r.valor || 0), 0), totP = rows.reduce((s, r) => s + (r.valorPesos || 0), 0);
     $("#ptLInfo").textContent = rows.length ? `${rows.length} lançamento(s) · R$ ${brl(tot)}${totP ? ` + AR$ ${brl(totP)}` : ""}` : (q ? "Nenhum lançamento com esse código ou nome. Legenda com código que não aparece aqui não passou pelo portal." : "Nenhum lançamento nesse dia.");
     $("#ptLBody").innerHTML = rows.map(r => `<tr data-c="${esc(r.codigo)}"><td>${esc(fmtQuando(r.criadoEm))}</td><td><b>${esc(r.codigo)}</b>${r.editado ? ' <span class="pt-mini">(editado)</span>' : ""}${r.preenchidoPeloVendedor && r.preenchidoPeloVendedor.length ? `<br><span class="pt-mini" title="Campos que a leitura não teve certeza e o vendedor escolheu ou digitou">⚠ vendedor preencheu: ${esc(r.preenchidoPeloVendedor.join(", "))}</span>` : ""}</td><td>${esc(r.vendedor)}</td><td>${r.venda === "agencia" || !r.venda ? "Agência" + (r.agencia ? " · " + esc(r.agencia) : "") : esc(nomeSetor(r.venda))}</td><td>${esc(r.reserva)}${r.os ? `<br><span class="pt-mini">OS ${esc(r.os)}</span>` : ""}</td><td>${esc(r.pagador)}</td><td style="white-space:nowrap">${r.valorPesos != null ? "AR$ " + brl(r.valorPesos) : r.valor != null ? "R$ " + brl(r.valor) : esc(r.valorOriginal)}</td><td>${esc(r.forma)}</td><td>${esc(r.dataComp)}</td><td>${esc(r.parte)}</td><td>${podeExcluir() ? `<button class="pt-lix" type="button" data-lix="${esc(r.codigo)}" title="Excluir este lançamento">🗑</button>` : ""}</td></tr><tr class="pt-lleg" hidden><td colspan="11"><div class="pt-cap" style="margin:4px 0">${esc(r.legenda || "")}</div>${r.autorizadoPor ? `<span class="pt-mini">Comprovante de outro mês autorizado por ${esc(r.autorizadoPor)}.</span>` : ""}</td></tr>`).join("");
   }
