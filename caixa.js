@@ -1,7 +1,7 @@
 /* Portal do vendedor — aba Caixa: dinheiro em espécie que entrou no dia, para quem cuida do caixa conferir e aprovar.
    Os dados são os próprios lançamentos (coleção "lancamentos", campo dinheiro = true). Campos do caixa:
    caixaStatus: pendente | recebido | diferente · caixaPor, caixaUid, caixaEm, caixaValor, caixaObs · caixaHist (histórico de quem fez o quê).
-   A foto grande fica em lancamentos/<código>-FOTO e só é lida quando a pessoa abre. Em teste: só o master vê (portal.js, LIBERADO). */
+   A foto grande fica em lancamentos/<código>-FOTO e só é lida quando a pessoa abre. Quem vê: o master (tudo) e quem tem "caixa" no cadastro (só o dinheiro do lugar dele). */
 (() => {
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -11,7 +11,10 @@
   const MOEDAS = { BRL: ["Real", "R$"], ARS: ["Peso argentino", "AR$"], USD: ["Dólar", "US$"], EUR: ["Euro", "€"] };
   const sim = m => (MOEDAS[m] || MOEDAS.BRL)[1];
   const fsx = () => window.firebase && firebase.firestore();
-  const perfil = () => (window.BRUSH && window.BRUSH.perfil) || {};
+  let simula = null; // "Ver como": mostra o caixa da pessoa, sem gravar nada
+  const perfil = () => simula || (window.BRUSH && window.BRUSH.perfil) || {};
+  const lugar = () => perfil().master || !["ushuaia", "calafate"].includes(perfil().caixa) ? "" : perfil().caixa;
+  const meu = r => !lugar() || r.venda === lugar();
   const uid = () => { try { return firebase.auth().currentUser.uid } catch (e) { return "" } };
   const hora = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}` };
   const nomeSetor = id => ((window.SETORES || []).find(x => x.id === id) || {}).nome || "Agências";
@@ -19,7 +22,8 @@
   const diaBr = iso => iso.split("-").reverse().join("/");
   let DIA = [], PEND = [], offDia = null, filtro = "todos", aberto = null, erro = {}, salvando = null, errLista = "";
 
-  function init() {
+  function init(sim) {
+    simula = sim || null;
     const w = $("#ptCaixaWrap"); if (!w || w.dataset.ok) return; w.dataset.ok = "1";
     w.innerHTML = `<style>
       .cx-top{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}.cx-top label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
@@ -42,7 +46,7 @@
       @media (max-width:700px){.cx-c{grid-template-columns:76px minmax(0,1fr)}.cx-ft{width:76px;height:76px}.cx-a{grid-column:1/-1}}
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cx-m .ok,:root:not([data-theme="light"]) .cx-st.recebido b{color:#95de64}:root:not([data-theme="light"]) .cx-m .no,:root:not([data-theme="light"]) .cx-st.diferente b,:root:not([data-theme="light"]) .cx-a .r,:root:not([data-theme="light"]) .cx-err{color:#ff7875}}
     </style>
-    <section class="pane"><div class="pane-h"><h2>Caixa: dinheiro em espécie</h2><span class="count" id="cxInfo"></span></div>
+    <section class="pane"><div class="pane-h"><h2>Caixa${lugar() ? " " + (lugar() === "ushuaia" ? "Ushuaia" : "El Calafate") : ""}: dinheiro em espécie</h2><span class="count" id="cxInfo"></span></div>
       <div class="sec"><p class="hint">Todo pagamento em dinheiro lançado no portal aparece aqui. Conte o dinheiro, compare com a foto e aprove. O nome e a hora de quem aprovou ficam gravados.</p>
         <div class="cx-top"><label>Dia<input type="date" id="cxDia" class="pt-in"></label><div class="cx-f" id="cxF" role="group" aria-label="Filtro"><button type="button" data-k="todos">Todos</button><button type="button" data-k="pendente">Falta conferir</button><button type="button" data-k="recebido">Recebidos</button><button type="button" data-k="diferente">Com diferença</button></div></div>
         <div id="cxSum" class="cx-sum"></div><div id="cxList"></div><div id="cxOld"></div></div></section>`;
@@ -50,13 +54,13 @@
     $("#cxF").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b) { filtro = b.dataset.k; desenha() } });
     w.addEventListener("click", clique);
     // o que falta conferir, de qualquer dia (também alimenta a bolinha vermelha da aba)
-    try { fsx().collection("lancamentos").where("caixaStatus", "==", "pendente").onSnapshot(s => { PEND = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())); const b = $("#ptCaixaBadge"); if (b) { b.hidden = !PEND.length; b.textContent = PEND.length } desenha() }, e => { errLista = e.code || e.message || String(e); desenha() }) } catch (e) {}
+    try { fsx().collection("lancamentos").where("caixaStatus", "==", "pendente").onSnapshot(s => { PEND = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())).filter(meu); const b = $("#ptCaixaBadge"); if (b) { b.hidden = !PEND.length; b.textContent = PEND.length } desenha() }, e => { errLista = e.code || e.message || String(e); desenha() }) } catch (e) {}
     desenha();
     const nav = document.querySelector('.pt-sub [data-sub="caixa"]'); if (nav) nav.addEventListener("click", () => { if (!offDia) ouveDia() });
   }
   function ouveDia() {
     if (offDia) offDia(); DIA = []; aberto = null; errLista = ""; $("#cxList").innerHTML = `<p class="hint">Carregando…</p>`;
-    offDia = fsx().collection("lancamentos").where("dia", "==", diaBr($("#cxDia").value)).onSnapshot(s => { DIA = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())).filter(r => r.dinheiro); desenha() }, e => { errLista = e.code || e.message || String(e); desenha() });
+    offDia = fsx().collection("lancamentos").where("dia", "==", diaBr($("#cxDia").value)).onSnapshot(s => { DIA = s.docs.map(d => Object.assign({ codigo: d.id }, d.data())).filter(r => r.dinheiro && meu(r)); desenha() }, e => { errLista = e.code || e.message || String(e); desenha() });
   }
   const val = (m, v) => `${v < 0 ? "− " : ""}${sim(m)} ${brl(Math.abs(v || 0))}`; // troco é negativo: saiu do caixa
   const quando = r => r.criadoEm || r.lancadoEm || "";
@@ -91,6 +95,7 @@
     keep.forEach(k => { const e = $("#" + k.i); if (e) { e.value = k.v; if (k.f) e.focus() } });
   }
   async function grava(c, status, valor, obs) {
+    if (simula) { erro[c] = "Simulação: aqui nada é gravado"; return desenha() }
     const r = DIA.concat(PEND).find(x => x.codigo === c); if (!r || salvando) return; salvando = c; delete erro[c]; desenha();
     const em = new Date().toISOString(), por = perfil().nome || "?", FV = firebase.firestore.FieldValue;
     try {

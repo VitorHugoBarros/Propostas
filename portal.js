@@ -168,7 +168,7 @@
      Para voltar atrás numa emergência: LIBERADO = false (só o master continua vendo). */
   let LIBERADO = true; window.PORTAL_LIBERADO = LIBERADO;
   const semSetor = () => novo() && !tiposPermitidos().length;
-  const podeCaixa = () => !!(perfil().master || (LIBERADO && perfil().caixa)); // Pedro: marcar caixa = true no cadastro dele
+  const podeCaixa = () => !!(perfil().master || (LIBERADO && perfil().caixa)); // caixa no cadastro: "ushuaia", "calafate" ou "todos" (aba Equipe, só o master marca)
   const novo = () => LIBERADO || !!perfil().master;
   const SET = () => window.SETORES || [];
   const nomeSetor = id => (SET().find(x => x.id === id) || {}).nome || (id === "fisico" ? "Físico" : "Agência");
@@ -362,7 +362,7 @@
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-autok]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.autok); if (it) { b.disabled = true; b.textContent = "Conferindo…"; usarCodigo(it) } });
     v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; $("#ptCaixaWrap").hidden = b.dataset.sub !== "caixa"; if (window.__postitsShow && !SIM) window.__postitsShow(b.dataset.sub === "postits") });
     if (window.__postitsInit && !SIM) window.__postitsInit();
-    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (podeCaixa() && window.__caixaInit) window.__caixaInit() }
+    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (podeCaixa() && window.__caixaInit) window.__caixaInit(SIM ? SIM.p : null) }
     if (SIM) { $("#ptSimSai").addEventListener("click", simSai); $("#ptPostWrap").innerHTML = `<p class="hint">Os Post-its são de cada pessoa e não aparecem aqui.</p>` }
     if (semSetor()) { const g = v.querySelector(".pt-grid"); g.style.display = "none"; g.insertAdjacentHTML("beforebegin", `<div class="pt-msg x">Nenhum setor de vendas foi liberado para você ainda. Fale com o Vitor Barros.</div>`) }
     syncTipo(); fillAgencias(); buildAut(); buildLanc(); render();
