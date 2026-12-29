@@ -321,6 +321,7 @@
     $("#ptList").addEventListener("click", onCardClick);
     $("#ptTop").addEventListener("change", e => { const c = e.target.closest("[data-ok]"); if (!c) return; const [k, id] = c.dataset.ok.split(":"); P.items.filter(i => String(i.id) === id || k === "dup").forEach(i => { if (k === "conta" && String(i.id) === id) i.contaOk = c.checked; if (k === "dup" && i.dupKey === id) i.dupOk = c.checked }); render() });
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-copyall]"); if (b) { copyText(caps().map((c, i) => `— LEGENDA DA IMAGEM ${i + 1} —\n${c}`).join("\n\n"), b); registra(P.items.filter(i => i.status !== "lendo")) } });
+    $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-softvai]"); const it = b && P.items.find(i => String(i.id) === b.dataset.softvai); if (it) levaParaArg(it, b.dataset.t) });
     $("#ptAutGen").addEventListener("click", gerarCodigo);
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-cancedit]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.cancedit); if (it) { it.pedeEdit = false; render() } });
     $("#ptTop").addEventListener("change", e => { const c = e.target.closest("[data-jaok]"); if (!c) return; const it = P.items.find(i => String(i.id) === c.dataset.jaok); if (it && c.checked) { it.jaOk = true; it.codigo = it.ja.codigo; render() } });
@@ -367,9 +368,15 @@
     document.querySelectorAll("#ptCots [data-c]").forEach(l => l.hidden = !usaMoeda(l.dataset.c));
     $("#ptTroco").hidden = !temFisico(); document.querySelectorAll("#ptTroco [data-tr]").forEach(l => l.hidden = P.troco !== "sim"); $("#ptPagL").textContent = troco() ? "Total (já sem o troco)" : "Total";
   }
-  async function addSoft(f) {
-    let it = P.items[0]; const nova = !it; if (nova) { it = { id: ++seq, soft: true, codigo: novoCodigo() }; P.items = [it] } else if (it.url) URL.revokeObjectURL(it.url);
-    Object.assign(it, { file: f, name: f.name, isPdf: false, url: URL.createObjectURL(f), status: "lendo", hash: await sha(f), lido: null }); if (it.slack === "ok") it.slack = ""; const vez = it.vez = (it.vez || 0) + 1; render();
+  // print do Soft Tour colocado em outro setor: o portal reconhece e leva para Ushuaia ou El Calafate
+  const ehSoft = t => [/viajante/i, /\bPDV\b/i, /inclu[ií]do por/i, /contato\s*:/i, /pago\s*P\s*[$S5]/i].filter(x => x.test(t)).length >= 2;
+  const setoresArg = () => tiposPermitidos().filter(t => t === "ushuaia" || t === "calafate");
+  const setorDoPrint = t => { const u = /ushuaia/i.test(t), c = /calafate/i.test(t), s = u && !c ? "ushuaia" : c && !u ? "calafate" : ""; return setoresArg().includes(s) ? s : "" };
+  function levaParaArg(it, tipo) { P.items = P.items.filter(i => i !== it); if (!arg()) [P.items, P.outros] = [P.outros, P.items]; P.tipo = tipo; LS.set("tipo", tipo); if (it.url) URL.revokeObjectURL(it.url); syncTipo(); addSoft(it.file, `Reconheci um print do Soft Tour e mudei para ${nomeSetor(tipo)}. Se não for, troque o setor ao lado.`) }
+  async function addSoft(f, nota) {
+    if (P.items[0] && P.items[0].salvo) $("#ptClear").click(); // a venda anterior já foi registrada: print novo é venda nova, com código novo
+    let it = P.items[0]; const nova = !it; if (nova) { it = { id: ++seq, soft: true, status: "lendo", codigo: novoCodigo() }; P.items = [it] } else if (it.url) URL.revokeObjectURL(it.url);
+    Object.assign(it, { file: f, name: f.name, isPdf: false, url: URL.createObjectURL(f), status: "lendo", hash: await sha(f), lido: null, nota: nota || "" }); if (it.slack === "ok") it.slack = ""; const vez = it.vez = (it.vez || 0) + 1; render();
     let l = {}; try { l = await lerSoft(f) } catch (e) { l = { erro: true } }
     if (it.vez !== vez || !P.items.concat(P.outros).includes(it)) return; it.lido = l; it.status = "ok";
     // só preenche o que está vazio ou o que o próprio portal tinha preenchido antes
@@ -459,7 +466,7 @@
   function cartaoArg(it, cap) {
     const esconde = !it.salvo, l = it.lido, fis = grupos().filter(g => g.fis);
     return `<div class="pt-card${it.status === "lendo" ? " pt-blk" : ""}" data-id="${it.id}" style="grid-template-columns:1fr"><div style="min-width:0">
-      <div class="pt-h"><b>Print do Soft Tour</b>${it.status === "lendo" ? `<span class="pt-tag">lendo…</span>` : ""}</div><img src="${it.url}" alt="Print do Soft Tour" data-zoom style="width:100%;max-height:260px">
+      ${it.nota ? `<div class="pt-msg w" style="margin-top:0">${esc(it.nota)}</div>` : ""}<div class="pt-h"><b>Print do Soft Tour</b>${it.status === "lendo" ? `<span class="pt-tag">lendo…</span>` : ""}</div><img src="${it.url}" alt="Print do Soft Tour" data-zoom style="width:100%;max-height:260px">
       ${l ? `<p class="pt-mini" style="margin:8px 0 0">${l.os || l.pax || l.total ? `Li no print: ${[l.os && "OS " + esc(l.os), l.pax && esc(l.pax), l.total && `total ${l.moeda === "ARS" ? "AR$" : l.moeda === "BRL" ? "R$" : "US$"} ${brl(l.total)}`].filter(Boolean).join(" · ")}. Confira.` : "Não consegui ler esse print. Preencha a OS e o PAX ao lado."}</p>` : ""}
       ${fis.length ? `<div class="pt-papel">✍️ Escreva num papel <b class="c">${esc(it.codigo)}</b> e ${fis.map(g => `<b>${MOEDAS[g.m].s} ${brl(g.tot)}</b>`).join(" + ")}. Coloque o papel ao lado do dinheiro e tire uma foto só, com as notas aparecendo.<div style="display:flex;gap:12px;align-items:center;margin-top:10px">${it.mini ? `<img src="${it.mini}" alt="Foto do dinheiro" style="width:90px">` : ""}<label class="${it.mini ? "pt-link" : "pt-foto"}" style="position:relative${it.mini ? "" : ";min-height:90px"}">📷 ${it.mini ? "Trocar a foto" : "Foto do dinheiro"}<input type="file" accept="image/*" capture="environment" data-foto></label></div></div>${it.fotoErr ? `<div class="pt-reg err">⛔ ${esc(it.fotoErr)}</div>` : ""}` : ""}
       ${cap ? `<div class="pt-cap">${esc(esconde ? cap.replace(it.codigo, "BU-●●●●●●") : cap)}</div>` : `<p class="pt-mini" style="margin-top:10px">${it.status === "lendo" ? "Lendo o print… (pode levar alguns segundos)" : "A legenda aparece quando os avisos em vermelho forem resolvidos."}</p>`}
@@ -546,7 +553,8 @@
   async function read(it, reler) {
     try {
       it._ws = null; const w = await getWorker(); const modos = reler ? [1, 2, 3, 0] : [1, 2]; const rs = [], txt = []; let cands = [];
-      for (const m of modos) { const o = await ocrModo(w, it, m, m === 1 || (reler && m === 2)); txt.push(o.text); rs.push(analisa(o.text)); cands = cands.concat(o.cands) }
+      for (const m of modos) { const o = await ocrModo(w, it, m, m === 1 || (reler && m === 2)); txt.push(o.text); rs.push(analisa(o.text)); cands = cands.concat(o.cands);
+        if (novo() && setoresArg().length && ehSoft(o.text)) { it._ws = null; it._img = null; it.busy = false; it.softPrint = true; if (!P.items.includes(it)) return; const s = setorDoPrint(o.text); if (s) return levaParaArg(it, s); it.status = "ok"; it.tipo = "Print do Soft Tour"; it.codigo = it.codigo || novoCodigo(); render(); return } }
       const a = vota(rs);
       // valor: confirma lendo de perto o recorte do número
       const ref = isFinite(a.valor) ? a.valor : (a.duvida ? a.duvida[0] : rs.map(r => r.valor).find(isFinite));
@@ -602,6 +610,7 @@
       const f = []; if (!(parseNum(it.valorTxt) > 0)) f.push("o valor"); if (!it.pagador.trim()) f.push("quem pagou"); if (estrangeira(it) && !(parseNum(it.cot) > 0)) f.push(`a cotação do ${MOEDAS[it.moeda].n}`); if (!it.foto) f.push("a foto do dinheiro com o papel");
       if (f.length) out.block.push({ t: `Dinheiro (comprovante ${idx(it)}): falta ${f.join(", ")}.` });
     }
+    const softs = P.items.filter(i => i.softPrint); if (softs.length) return { block: softs.map(i => ({ x: true, html: `Isto é um print do Soft Tour, não um comprovante. De onde é a venda?<span class="pt-aut">${setoresArg().map(t => `<button class="btn sm" type="button" data-softvai="${i.id}" data-t="${t}">${esc(nomeSetor(t))}</button>`).join("")}</span>` })), warn: [] };
     for (const it of P.items) if (it.status === "ok") {
       if (P.aereo === "sim") { const ae = parseNum(it.aereo); if (it.aereo === "" || !isFinite(ae)) out.block.push({ t: `Informe o aéreo do comprovante ${idx(it)} (${it.pagador || "?"} – R$ ${isFinite(valorReais(it)) ? brl(valorReais(it)) : "?"}). Sem aéreo, coloque 0.` }); else if (ae > valorReais(it) + 0.001) out.block.push({ t: `O aéreo do comprovante ${idx(it)} é maior que o valor dele. Confira.` }) }
       if (it.dinheiro) continue; const falta = []; if (!it.pagador && !it.semPagador) falta.push("o pagador"); if (!isFinite(parseNum(it.valorTxt))) falta.push("o valor"); if (!it.forma) falta.push("a forma de pagamento"); if (!it.data) falta.push("a data");
