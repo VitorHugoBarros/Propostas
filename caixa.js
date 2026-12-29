@@ -96,7 +96,7 @@
   }
   async function grava(c, status, valor, obs) {
     if (simula) { erro[c] = "Simulação: aqui nada é gravado"; return desenha() }
-    const r = DIA.concat(PEND).find(x => x.codigo === c); if (!r || salvando) return; salvando = c; delete erro[c]; desenha();
+    const r = DIA.concat(PEND).find(x => x.codigo === c); if (!r || salvando) return; if (status === "pendente" && window.__cambioFechou && window.__cambioFechou(r)) { erro[c] = "Este dinheiro já entrou num dia fechado do Câmbio. Reabra o dia lá primeiro"; return desenha() } salvando = c; delete erro[c]; desenha();
     const em = new Date().toISOString(), por = perfil().nome || "?", FV = firebase.firestore.FieldValue;
     try {
       const ref = fsx().doc("lancamentos/" + c);
