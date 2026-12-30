@@ -701,7 +701,7 @@ function buildEquipe(){const nav=document.querySelector("nav.tabs");if(!nav||doc
         <p class="hint">Preços por pessoa, da tela de Tarifas. O ajuste aplica acréscimo ou desconto sobre todos os passeios. Em espanhol e inglês, os textos dos passeios já estão traduzidos no sistema e o PDF sai na hora, para qualquer pessoa da equipe.</p>
         <div class="checks">
           <label><input type="checkbox" id="roteiroCompleto"> Roteiro completo (desmarcado: resumo)</label>
-          <label><input type="checkbox" id="incluirCanc"> Política de cancelamento</label>
+          <label title="Sempre sai no PDF, junto com o aviso de valores por pessoa e sujeito à disponibilidade"><input type="checkbox" id="incluirCanc" checked disabled> Política de cancelamento (sempre incluída)</label>
           <label><input type="checkbox" id="mostrarUnit"> Valor por pessoa na tabela</label>
         </div>
         <div class="pg-box">
@@ -1711,7 +1711,7 @@ const LBL={
    inclui:"Inclui",naoInclui:"Não inclui",cri:"Crianças",obs:"Observações",priv:"PASSEIO PRIVATIVO",exclusivo:"Exclusivo para o grupo",invest:"Investimento",resumo:"Resumo da proposta",
    cPasseio:"PASSEIO",cData:"DATA",cAd:"ADULTOS",cCr:"CRIANÇAS",reais:"REAIS",pesos:"PESOS",total:"Total",aDefinir:"A definir",privGrupo:"Privativo · valor total para o grupo",
    notaPes:"Valores por pessoa e por passeio, conforme quantidades indicadas.",notaMix:"Passeios regulares: valores por pessoa conforme quantidades indicadas. Passeios privativos: valor total para o grupo.",
-   cot:(c)=>`Cotação utilizada: 1 real = ${c} pesos argentinos.`,pag:"Condições de pagamento",obsG:"Observações",canc:"Política de cancelamento",
+   cot:(c)=>`Cotação utilizada: 1 real = ${c} pesos argentinos.`,pag:"Condições de pagamento",obsG:"Observações",canc:"Política de cancelamento",notaFinal:"Valores acima cobrados por pessoa. Sujeito à disponibilidade, assim como alteração sem aviso prévio.",
    validaTxt:(d)=>`Proposta válida até ${d}, sujeita à disponibilidade no momento da reserva.`,defTitulo:"Sua viagem pela Patagônia",locale:"pt-BR",
    hosp:"Hospedagem",suaHosp:"Sua hospedagem",hotelN:(k,n)=>`Hotel ${k} de ${n}`,checkin:"Check-in",checkout:"Check-out",noitesL:"Noites",noites:(n)=>`${n} noite${n!==1?"s":""}`,quarto:"Quarto",regime:"Regime",hospedes:"Hóspedes",servH:"No hotel",
    aPartir:(t)=>`a partir das ${t}`,ate:(t)=>`até as ${t}`,aConf:"A confirmar",servicos:"Serviços",servCount:(a,b)=>[a?`${a} passeio${a!==1?"s":""}`:"",b?`${b} hote${b!==1?"is":"l"}`:""].filter(Boolean).join(" · "),
@@ -1721,7 +1721,7 @@ const LBL={
    inclui:"Incluye",naoInclui:"No incluye",cri:"Niños",obs:"Observaciones",priv:"EXCURSIÓN PRIVADA",exclusivo:"Exclusiva para el grupo",invest:"Inversión",resumo:"Resumen de la propuesta",
    cPasseio:"EXCURSIÓN",cData:"FECHA",cAd:"ADULTOS",cCr:"NIÑOS",reais:"REALES",pesos:"PESOS",total:"Total",aDefinir:"A definir",privGrupo:"Privada · valor total para el grupo",
    notaPes:"Valores por persona y por excursión, según las cantidades indicadas.",notaMix:"Excursiones regulares: valores por persona según las cantidades indicadas. Excursiones privadas: valor total para el grupo.",
-   cot:(c)=>`Cotización utilizada: 1 real = ${c} pesos argentinos.`,pag:"Condiciones de pago",obsG:"Observaciones",canc:"Política de cancelación",
+   cot:(c)=>`Cotización utilizada: 1 real = ${c} pesos argentinos.`,pag:"Condiciones de pago",obsG:"Observaciones",canc:"Política de cancelación",notaFinal:"Valores indicados por persona. Sujeto a disponibilidad y a cambios sin previo aviso.",
    validaTxt:(d)=>`Propuesta válida hasta el ${d}, sujeta a disponibilidad al momento de la reserva.`,defTitulo:"Su viaje por la Patagonia",locale:"es-AR",
    hosp:"Alojamiento",suaHosp:"Su alojamiento",hotelN:(k,n)=>`Hotel ${k} de ${n}`,checkin:"Check-in",checkout:"Check-out",noitesL:"Noches",noites:(n)=>`${n} noche${n!==1?"s":""}`,quarto:"Habitación",regime:"Régimen",hospedes:"Huéspedes",servH:"En el hotel",
    aPartir:(t)=>`desde las ${t}`,ate:(t)=>`hasta las ${t}`,aConf:"A confirmar",servicos:"Servicios",servCount:(a,b)=>[a?`${a} excursi${a!==1?"ones":"ón"}`:"",b?`${b} hotel${b!==1?"es":""}`:""].filter(Boolean).join(" · "),
@@ -1731,7 +1731,7 @@ const LBL={
    inclui:"Included",naoInclui:"Not included",cri:"Children",obs:"Notes",priv:"PRIVATE TOUR",exclusivo:"Exclusive for your group",invest:"Investment",resumo:"Proposal summary",
    cPasseio:"TOUR",cData:"DATE",cAd:"ADULTS",cCr:"CHILDREN",reais:"BRL",pesos:"ARS",total:"Total",aDefinir:"TBC",privGrupo:"Private · total price for the group",
    notaPes:"Prices per person and per tour, for the quantities shown.",notaMix:"Shared tours: prices per person for the quantities shown. Private tours: total price for the group.",
-   cot:(c)=>`Exchange rate used: 1 BRL = ${c} ARS.`,pag:"Payment terms",obsG:"Notes",canc:"Cancellation policy",
+   cot:(c)=>`Exchange rate used: 1 BRL = ${c} ARS.`,pag:"Payment terms",obsG:"Notes",canc:"Cancellation policy",notaFinal:"Prices above are per person. Subject to availability and to change without prior notice.",
    validaTxt:(d)=>`Proposal valid until ${d}, subject to availability at the time of booking.`,defTitulo:"Your trip to Patagonia",locale:"en-US",
    hosp:"Accommodation",suaHosp:"Your accommodation",hotelN:(k,n)=>`Hotel ${k} of ${n}`,checkin:"Check-in",checkout:"Check-out",noitesL:"Nights",noites:(n)=>`${n} night${n!==1?"s":""}`,quarto:"Room",regime:"Board",hospedes:"Guests",servH:"At the hotel",
    aPartir:(t)=>`from ${t}`,ate:(t)=>`until ${t}`,aConf:"TBC",servicos:"Services",servCount:(a,b)=>[a?`${a} tour${a!==1?"s":""}`:"",b?`${b} hotel${b!==1?"s":""}`:""].filter(Boolean).join(" · "),
@@ -1862,7 +1862,7 @@ async function buildPdf(onProgress){
   const HT=S.hoteis.map(h=>hotelText(h,lang));
   const T=[];for(let k=0;k<S.itens.length;k++){onProgress&&onProgress(`Preparando textos (${k+1} de ${S.itens.length})…`);T.push(await tourText(S.itens[k],lang,()=>onProgress&&onProgress(`Traduzindo passeio ${k+1} de ${S.itens.length}…`)))}
   let X={titulo:S.titulo,periodo:S.periodo,pagamento:S.pagamento,obsGerais:S.obsGerais,canc:""};
-  if(S.incluirCanc){const cs={};S.itens.forEach(i=>{const t=byId[i.id];if(t.canc)cs[t.canc]=(cs[t.canc]||0)+1});const top=Object.entries(cs).sort((a,b)=>b[1]-a[1])[0];if(top)X.canc=top[0]}
+  X.canc="Na hipótese de rescisão do contrato pelo contratante, a cláusula penal será aplicada de acordo com a circunstância e nos termos abaixo.\na) Caso a rescisão seja realizada, por escrito, com antecedência superior a 48 horas, será cobrada uma multa contratual de 30% sobre o valor do passeio.\nb) Caso a rescisão seja realizada, por escrito, no período entre 48 horas e 24 horas, será cobrada uma multa contratual de 50% sobre o valor do passeio.\nc) Caso a rescisão seja realizada, por escrito, no período de menos de 24 horas, não haverá restituição de valores."; /* política de cancelamento padrão: sempre no PDF (pedido da Simone, 30/12/2026) */
   if(lang==="es"||lang==="en")X=await localTr(X,lang);
   else if(lang!=="pt"){onProgress&&onProgress("Traduzindo textos gerais…");X=await translateObj(X,lang)}
   onProgress&&onProgress("Montando páginas…");
@@ -2171,7 +2171,8 @@ async function buildPdf(onProgress){
     if(pr.some(r=>r.n)){y+=2;font("Pop","light",8,C.muted);const ls=doc.splitTextToSize(Lb.pgNota,W-2*M-4);ensure(ls.length*4);doc.text(ls,M+2,y+2);y+=4.2*ls.length+2}}}
   if(clean(X.pagamento)){heading(Lb.pag);para(X.pagamento,{size:9.2})}
   if(clean(X.obsGerais)){heading(Lb.obsG);para(X.obsGerais,{size:9.2})}
-  if(S.incluirCanc&&clean(X.canc)){heading(Lb.canc);para(X.canc,{size:8.6,col:C.muted})}
+  {y+=2;ensure(10);font("Pop","medium",9,C.ink);const nl=doc.splitTextToSize(Lb.notaFinal,W-2*M);doc.text(nl,M,y+3);y+=4.4*nl.length+3}
+  if(clean(X.canc)){heading(Lb.canc);para(X.canc,{size:8.6,col:C.muted})}
   if(S.validade){y+=2;ensure(8);font("Pop","medium",9,C.accent);doc.text(doc.splitTextToSize(Lb.validaTxt(dfmt(S.validade)),W-2*M),M,y+3);y+=8}
 
   /* footers */
