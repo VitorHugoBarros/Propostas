@@ -169,6 +169,7 @@
   let LIBERADO = true; window.PORTAL_LIBERADO = LIBERADO;
   const semSetor = () => novo() && !tiposPermitidos().length;
   const podeCambio = () => !!perfil().master || ["ushuaia", "todos"].includes(perfil().caixa); // caixa de câmbio de Ushuaia: master e quem cuida do caixa de lá (cambio.js)
+  const podeFin = () => !SIM && !!perfil().master; // contas a pagar (financeiro.js): em teste, só o master e nunca no "Ver como"
   const podeCaixa = () => !!(perfil().master || (LIBERADO && perfil().caixa)); // caixa no cadastro: "ushuaia", "calafate" ou "todos" (aba Equipe, só o master marca)
   const novo = () => LIBERADO || !!perfil().master;
   const SET = () => window.SETORES || [];
@@ -283,7 +284,7 @@
       @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pt-fields input.vf{background:#3a2a05}:root:not([data-theme="light"]) .pt-msg.w{background:#2b2111;color:#ffd591}:root:not([data-theme="light"]) .pt-msg.x{background:#2a1215;color:#ffa39e}}
     </style>
     ${SIM ? `<div class="pt-sim"><span>👁 Você está vendo o Portal como <b>${esc(SIM.p.nome)}</b> vê. ${SIM.p.acesso === "orcamentos" ? "<b>Atenção:</b> na Equipe, essa pessoa está como “Só orçamentos”, então não entra no Portal. " : ""}Aqui nada é registrado.</span><button type="button" id="ptSimSai">Voltar para o meu ADM</button></div>` : ""}
-    <nav class="pt-sub" role="tablist"><button type="button" role="tab" data-sub="vendas" aria-selected="true">Lançar vendas</button><button type="button" role="tab" data-sub="postits" aria-selected="false">Post-its <span class="pt-badge" id="ptPostBadge" hidden></span></button>${podeCaixa() ? `<button type="button" role="tab" data-sub="caixa" aria-selected="false">💵 Caixa <span class="pt-badge" id="ptCaixaBadge" hidden></span></button>` : ""}${podeCambio() ? `<button type="button" role="tab" data-sub="cambio" aria-selected="false">💱 Câmbio</button>` : ""}</nav>
+    <nav class="pt-sub" role="tablist"><button type="button" role="tab" data-sub="vendas" aria-selected="true">Lançar vendas</button><button type="button" role="tab" data-sub="postits" aria-selected="false">Post-its <span class="pt-badge" id="ptPostBadge" hidden></span></button>${podeCaixa() ? `<button type="button" role="tab" data-sub="caixa" aria-selected="false">💵 Caixa <span class="pt-badge" id="ptCaixaBadge" hidden></span></button>` : ""}${podeCambio() ? `<button type="button" role="tab" data-sub="cambio" aria-selected="false">💱 Câmbio</button>` : ""}${podeFin() ? `<button type="button" role="tab" data-sub="fin" aria-selected="false">🧾 Contas a pagar</button>` : ""}</nav>
     <div id="ptVendasWrap">
     <div class="pt-grid${novo() ? " pt-segue" : ""}">
       <section class="pane"><div class="pane-h"><h2>Lançar vendas</h2></div>
@@ -324,7 +325,7 @@
         <div id="ptZBox" class="pt-msg x" hidden></div>
         <div style="overflow:auto"><table class="t pt-lt"><thead><tr><th>Quando</th><th>Código</th><th>Vendedor</th><th>Venda</th><th>Reserva</th><th>Pagador</th><th>Valor</th><th>Forma</th><th>Data comp.</th><th>Parte</th><th></th></tr></thead><tbody id="ptLBody"></tbody></table></div></div></section>
     </div>
-    <div id="ptPostWrap" hidden></div><div id="ptCaixaWrap" hidden></div><div id="ptCambioWrap" hidden></div>`;
+    <div id="ptPostWrap" hidden></div><div id="ptCaixaWrap" hidden></div><div id="ptCambioWrap" hidden></div><div id="ptFinWrap" hidden></div>`;
     const p = perfil();
     $("#ptVend").value = LS.get("vend", p.nome || ""); $("#ptEq").value = LS.get("equipe", "");
     const bindIn = (id, key, ls) => { const el = $(id); el.addEventListener("input", () => { P[key] = el.value; if (ls) LS.set(ls, el.value); render() }) };
@@ -364,9 +365,9 @@
     $("#ptTop").addEventListener("input", e => { const c = e.target.closest("[data-autcod]"); if (!c) return; const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) it.autTxt = c.value });
     $("#ptTop").addEventListener("keydown", e => { const c = e.target.closest("[data-autcod]"); if (c && e.key === "Enter") { const it = P.items.find(i => String(i.id) === c.dataset.autcod); if (it) usarCodigo(it) } });
     $("#ptTop").addEventListener("click", e => { const b = e.target.closest("[data-autok]"); if (!b) return; const it = P.items.find(i => String(i.id) === b.dataset.autok); if (it) { b.disabled = true; b.textContent = "Conferindo…"; usarCodigo(it) } });
-    v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; $("#ptCaixaWrap").hidden = b.dataset.sub !== "caixa"; $("#ptCambioWrap").hidden = b.dataset.sub !== "cambio"; if (window.__postitsShow && !SIM) window.__postitsShow(b.dataset.sub === "postits") });
+    v.querySelector(".pt-sub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (!b) return; v.querySelectorAll(".pt-sub [data-sub]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false")); $("#ptVendasWrap").hidden = b.dataset.sub !== "vendas"; $("#ptPostWrap").hidden = b.dataset.sub !== "postits"; $("#ptCaixaWrap").hidden = b.dataset.sub !== "caixa"; $("#ptCambioWrap").hidden = b.dataset.sub !== "cambio"; $("#ptFinWrap").hidden = b.dataset.sub !== "fin"; if (window.__postitsShow && !SIM) window.__postitsShow(b.dataset.sub === "postits") });
     if (window.__postitsInit && !SIM) window.__postitsInit();
-    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (podeCaixa() && window.__caixaInit) window.__caixaInit(SIM ? SIM.p : null); if (podeCambio() && window.__cambioInit) window.__cambioInit(SIM ? SIM.p : null) }
+    if (novo()) { $("#ptList").addEventListener("change", e => { const f = e.target.closest("[data-foto]"); if (!f || !f.files[0]) return; const it = P.items.find(i => String(i.id) === f.closest(".pt-card").dataset.id); if (it) fotoCaixa(it, f.files[0]) }); if (podeCaixa() && window.__caixaInit) window.__caixaInit(SIM ? SIM.p : null); if (podeCambio() && window.__cambioInit) window.__cambioInit(SIM ? SIM.p : null); if (podeFin() && window.__finInit) window.__finInit() }
     if (SIM) { $("#ptSimSai").addEventListener("click", simSai); $("#ptPostWrap").innerHTML = `<p class="hint">Os Post-its são de cada pessoa e não aparecem aqui.</p>` }
     if (semSetor()) { const g = v.querySelector(".pt-grid"); g.style.display = "none"; g.insertAdjacentHTML("beforebegin", `<div class="pt-msg x">Nenhum setor de vendas foi liberado para você ainda. Fale com o Vitor Barros.</div>`) }
     syncTipo(); fillAgencias(); buildAut(); buildLanc(); render();
